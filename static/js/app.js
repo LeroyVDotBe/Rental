@@ -1,4 +1,32 @@
 // S&L Rental Manager – algemene scripts
+
+// Doorzoekbare keuzelijsten (Tom Select): elke lange lijst wordt een veld waarin je typt om te filteren.
+// Zoekt in de naam en in extra zoektekst per optie (code, merk, model, categorie: zie core/widgets.py).
+window.SLZoek = {
+  drempel: 10,
+  init(root = document) {
+    if (!window.TomSelect) return;  // geen internet: gewone keuzelijst blijft werken
+    root.querySelectorAll('select:not([multiple])').forEach(sel => {
+      if (sel.tomselect || sel.dataset.zoek === 'nee' || sel.closest('template')) return;
+      if (sel.dataset.zoek !== 'ja' && sel.options.length <= this.drempel) return;
+      new TomSelect(sel, {
+        maxOptions: 500,
+        allowEmptyOption: false,
+        placeholder: 'Typ om te zoeken…',
+        searchField: ['text', 'zoek'],
+        lockOptgroupOrder: true,
+        dropdownParent: 'body',
+        selectOnTab: true,
+        plugins: sel.required ? [] : ['clear_button'],
+        render: {no_results: () => '<div class="no-results">Niets gevonden</div>'},
+      });
+    });
+  },
+  ververs(sel) { if (sel && sel.tomselect) sel.tomselect.sync(); },
+  toon(sel, zichtbaar) { if (sel) (sel.tomselect ? sel.tomselect.wrapper : sel).classList.toggle('d-none', !zichtbaar); },
+  focus(sel) { if (sel) (sel.tomselect ? sel.tomselect : sel).focus(); },
+};
+
 (function () {
   // mobiele zijbalk
   const sb = document.querySelector('.sl-sidebar');
@@ -54,12 +82,13 @@
   if (klant && cp) {
     klant.addEventListener('change', async () => {
       cp.innerHTML = '<option value="">---------</option>';
-      if (!klant.value) return;
+      if (!klant.value) { SLZoek.ververs(cp); return; }
       const r = await fetch(`/klanten/${klant.value}/info.json`);
       if (!r.ok) return;
       const d = await r.json();
       d.contactpersonen.forEach(c => cp.add(new Option(c.naam, c.id)));
       if (d.contactpersonen.length === 1) cp.value = d.contactpersonen[0].id;
+      SLZoek.ververs(cp);
       const k = document.getElementById('id_korting_pct');
       if (k && (!k.value || parseFloat(k.value) === 0)) k.value = d.korting;
       document.dispatchEvent(new CustomEvent('sl:klant', {detail: d}));
@@ -86,3 +115,5 @@ window.SLScanner = {
   },
   async stop() { if (this._h) { try { await this._h.stop(); } catch (e) {} this._h = null; } }
 };
+
+SLZoek.init();

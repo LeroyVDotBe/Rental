@@ -1,5 +1,6 @@
 from django import forms
 
+from core.widgets import artikel_keuzelijst
 from core.mixins import DatumInput, DatumTijdInput, OrgModelForm
 from inventaris.models import Artikel, Toestel
 
@@ -40,6 +41,7 @@ class RegelToevoegenForm(forms.Form):
     def __init__(self, *args, organisatie=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['artikel'].queryset = Artikel.objects.filter(organisatie=organisatie, actief=True)
+        artikel_keuzelijst(self.fields['artikel'])
         self.fields['toestel'].queryset = Toestel.objects.filter(organisatie=organisatie, status='beschikbaar')
 
 
@@ -48,6 +50,10 @@ class SchadeForm(OrgModelForm):
         model = Schademelding
         fields = ['artikel', 'toestel', 'opdracht', 'aantal', 'omschrijving', 'status', 'herstelkosten', 'doorrekenen']
         widgets = {'omschrijving': forms.Textarea(attrs={'rows': 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        artikel_keuzelijst(self.fields['artikel'])
 
     def clean(self):
         d = super().clean()
@@ -63,6 +69,10 @@ class OntbrekendForm(OrgModelForm):
         model = Ontbrekend
         fields = ['artikel', 'toestel', 'opdracht', 'aantal', 'status', 'opmerking']
         widgets = {'opmerking': forms.Textarea(attrs={'rows': 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        artikel_keuzelijst(self.fields['artikel'])
 
     def clean(self):
         d = super().clean()
@@ -81,6 +91,7 @@ class OnderhoudForm(OrgModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        artikel_keuzelijst(self.fields['artikel'])
         self.fields['schademelding'].queryset = self.fields['schademelding'].queryset.filter(
             status__in=['open', 'in_herstel'])
 

@@ -544,7 +544,7 @@ class InstellingenTest(Basis):
     def test_werking_opslaan_en_toepassen(self):
         data = {'app_naam': 'S&L Manager', 'accentkleur': '#ff8800', 'opbouw_uur': '07:30', 'afbraak_uur': '22:00',
                 'dubbele_boekingen': 'blokkeren', 'offerte_geldigheid_dagen': 14, 'keuring_vervallen': 'waarschuwen',
-                'bon_voorwaarden': 'Eigen tekst', 'keuring_waarschuwing_dagen': 45, 'overboeking_horizon_dagen': 90,
+                'bon_voorwaarden': 'Eigen tekst', 'bon_groeperen_vanaf': 30, 'keuring_waarschuwing_dagen': 45, 'overboeking_horizon_dagen': 90,
                 'crew_bevestiging_dagen': 5, 'vertrek_dagen': 3, 'uitlever_dagen': 21}
         self.client.post('/instellingen/?tab=werking', data)
         from instellingen.models import Instellingen
@@ -671,3 +671,33 @@ class AankoopprijsTest(Basis):
             'eenheid': 'stuk', 'min_voorraad': 0, 'huurprijs_dag': 10, 'verkoopprijs': 0, 'aankoopprijs': ''})
         a = Artikel.objects.get(organisatie=self.sl, naam='Zonder aankoopprijs')
         self.assertEqual(a.aankoopprijs, 0)
+
+
+class BonIndelingEnZoekTest(Basis):
+    def test_kleine_bon_zonder_categorieen(self):
+        from instellingen.models import Instellingen
+        self.login('eigenaar', self.sl)
+        bon = Uitleverbon.objects.filter(organisatie=self.sl).first()
+        if bon is None:
+            self.skipTest('geen bon in de testdata')
+        from django.utils.html import escape
+        cats = {escape(r.artikel.categorie.naam) for r in BonRegel.objects.filter(bon=bon)}
+        inst = Instellingen.voor(self.sl)
+        inst.bon_groeperen_vanaf = 30
+        inst.save()
+        r = self.client.get(f'/magazijn/bonnen/{bon.pk}/')
+        for naam in cats:
+            self.assertNotContains(r, f'</i> {naam}</td>')
+        inst.bon_groeperen_vanaf = 0
+        inst.save()
+        r = self.client.get(f'/magazijn/bonnen/{bon.pk}/')
+        for naam in cats:
+            self.assertContains(r, f'</i> {naam}</td>')
+        self.assertEqual(self.client.get(f'/magazijn/bonnen/{bon.pk}/pdf/').status_code, 200)
+
+    def test_artikel_keuzelijst_doorzoekbaar(self):
+        self.login('eigenaar', self.sl)
+        o = Opdracht.objects.filter(organisatie=self.sl).first()
+        r = self.client.get(o.get_absolute_url())
+        self.assertContains(r, '<optgroup label="Licht">')
+        self.assertContains(r, 'data-zoek=')

@@ -81,8 +81,8 @@
 
   function toonVelden(rij) {
     const s = veld(rij, 'soort').value;
-    veld(rij, 'artikel').classList.toggle('d-none', !(s === 'materiaal' || s === 'verbruik'));
-    veld(rij, 'functie').classList.toggle('d-none', s !== 'personeel');
+    SLZoek.toon(veld(rij, 'artikel'), s === 'materiaal' || s === 'verbruik');
+    SLZoek.toon(veld(rij, 'functie'), s === 'personeel');
   }
 
   function bereken() {
@@ -111,6 +111,7 @@
   }
 
   function koppel(rij) {
+    SLZoek.init(rij);
     toonVelden(rij);
     veld(rij, 'soort').addEventListener('change', () => toonVelden(rij));
     veld(rij, 'artikel').addEventListener('change', e => {
@@ -143,7 +144,7 @@
     veld(rij, 'dagen').value = (b.dataset.nieuw === 'verbruik' || b.dataset.nieuw === 'transport') ? 1 : document.getElementById('alle-dagen').value;
     if (b.dataset.nieuw === 'transport') veld(rij, 'omschrijving').value = 'Transport';
     koppel(rij); bereken();
-    (b.dataset.nieuw === 'materiaal' || b.dataset.nieuw === 'verbruik' ? veld(rij, 'artikel') : b.dataset.nieuw === 'personeel' ? veld(rij, 'functie') : veld(rij, 'omschrijving')).focus();
+    SLZoek.focus(b.dataset.nieuw === 'materiaal' || b.dataset.nieuw === 'verbruik' ? veld(rij, 'artikel') : b.dataset.nieuw === 'personeel' ? veld(rij, 'functie') : veld(rij, 'omschrijving'));
   }));
 
   document.getElementById('zet-dagen').addEventListener('click', () => {

@@ -179,6 +179,7 @@ def bon_detail(request, pk):
     ctx = {
         'bon': bon,
         'regels': regels,
+        'groepen': Instellingen.voor(request.organisatie).groepeer_bon(regels),
         'picklijst': picklijst,
         'te_laden': te_laden,
         'geladen': geladen,
@@ -482,11 +483,9 @@ def bon_pdf(request, pk):
     bon = get_object_or_404(Uitleverbon.objects.select_related('opdracht', 'opdracht__klant'), pk=pk,
                             organisatie=request.organisatie)
     regels = bon.regels.select_related('artikel', 'artikel__categorie', 'toestel')
-    groepen = {}
-    for r in regels:
-        groepen.setdefault(r.artikel.categorie.naam, []).append(r)
-    return pdf_response('magazijn/bon_pdf.html', {'bon': bon, 'groepen': groepen, 'org': request.organisatie,
-                                                  'inst': Instellingen.voor(request.organisatie)},
+    inst = Instellingen.voor(request.organisatie)
+    return pdf_response('magazijn/bon_pdf.html', {'bon': bon, 'groepen': inst.groepeer_bon(regels),
+                                                  'org': request.organisatie, 'inst': inst},
                         f'Uitleverbon_{bon.nummer}.pdf', request, download='download' in request.GET)
 
 

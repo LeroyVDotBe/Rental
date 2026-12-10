@@ -48,6 +48,9 @@ class Instellingen(models.Model):
     # magazijn
     keuring_vervallen = models.CharField('Toestel met vervallen keuring', max_length=12, choices=Keuring.choices,
                                          default=Keuring.WAARSCHUWEN)
+    bon_groeperen_vanaf = models.PositiveIntegerField(
+        'Uitleverbon per categorie indelen vanaf ... regels', default=30,
+        help_text='Kleinere bonnen tonen het materiaal als één lijst. 0 = altijd per categorie indelen.')
     bon_voorwaarden = models.TextField('Tekst onderaan de uitleverbon', default=STANDAARD_BON_VOORWAARDEN, blank=True)
 
     # waarschuwingen
@@ -78,6 +81,16 @@ class Instellingen(models.Model):
             inst, _ = cls.objects.get_or_create(organisatie=organisatie)
             organisatie.instellingen = inst
             return inst
+
+    def groepeer_bon(self, regels):
+        """[(categorie of None, regels)]: enkel per categorie bij grote bonnen."""
+        regels = list(regels)
+        if len(regels) < self.bon_groeperen_vanaf:
+            return [(None, regels)] if regels else []
+        groepen = {}
+        for r in regels:
+            groepen.setdefault(r.artikel.categorie, []).append(r)
+        return list(groepen.items())
 
     @property
     def blokkeer_tekort(self):

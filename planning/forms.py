@@ -4,6 +4,7 @@ from django import forms
 from django.utils import timezone
 
 from accounts.models import Gebruiker
+from core.widgets import artikel_keuzelijst
 from core.mixins import DatumTijdInput, OrgModelForm
 from instellingen.models import Instellingen
 from inventaris.models import Artikel
@@ -60,6 +61,7 @@ class ReserveringForm(OrgModelForm):
         self.waarschuwing = None
         self.fields['artikel'].queryset = Artikel.objects.filter(
             organisatie=self.organisatie, actief=True).select_related('categorie')
+        artikel_keuzelijst(self.fields['artikel'])
         self.fields['aantal'].widget.attrs['min'] = 1
         self.fields['aantal_extern'].required = False
         self.fields['aantal_extern'].widget.attrs['min'] = 0

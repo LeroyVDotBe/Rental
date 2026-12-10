@@ -1,6 +1,7 @@
 from django import forms
 from django.forms import inlineformset_factory
 
+from core.widgets import artikel_keuzelijst
 from core.mixins import DatumInput, DatumTijdInput, OrgModelForm
 from planning.forms import beperk_contactpersonen
 
@@ -49,6 +50,7 @@ class RegelForm(OrgModelForm):
         for naam in ('soort', 'artikel', 'functie', 'btw_pct'):
             self.fields[naam].widget.attrs['class'] = 'form-select form-select-sm'
         self.fields['omschrijving'].widget.attrs['class'] = 'form-control form-control-sm'
+        artikel_keuzelijst(self.fields['artikel'])
 
 
 RegelFormSet = inlineformset_factory(Offerte, OfferteRegel, form=RegelForm, extra=0, can_delete=True)

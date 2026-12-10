@@ -8,7 +8,7 @@ GROEPEN = [
     ('Weergave', 'palette', ['app_naam', 'accentkleur']),
     ('Planning', 'calendar3', ['opbouw_uur', 'afbraak_uur', 'dubbele_boekingen']),
     ('Offertes', 'file-earmark-text', ['offerte_geldigheid_dagen']),
-    ('Magazijn', 'house-gear', ['keuring_vervallen', 'bon_voorwaarden']),
+    ('Magazijn', 'house-gear', ['keuring_vervallen', 'bon_groeperen_vanaf', 'bon_voorwaarden']),
     ('Waarschuwingen op dashboard en magazijn', 'bell',
      ['keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen', 'vertrek_dagen',
       'uitlever_dagen']),
@@ -32,6 +32,7 @@ class InstellingenForm(OrgFormMixin, forms.ModelForm):
         for naam in ('keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen',
                      'vertrek_dagen', 'uitlever_dagen', 'offerte_geldigheid_dagen'):
             self.fields[naam].widget.attrs.update({'min': 1, 'max': 365})
+        self.fields['bon_groeperen_vanaf'].widget.attrs.update({'min': 0, 'max': 9999})
 
     def clean(self):
         d = super().clean()

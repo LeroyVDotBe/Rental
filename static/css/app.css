@@ -207,3 +207,19 @@ details > summary { cursor: pointer; }
 .sl-logo-img { width: 34px; height: 34px; border-radius: 8px; object-fit: contain; background: #fff; padding: 2px; }
 .instellingen-tabs .nav-link { white-space: nowrap; }
 .kleurstaal { display: inline-block; width: 1rem; height: 1rem; border-radius: 4px; vertical-align: -2px; }
+
+/* doorzoekbare keuzelijsten (Tom Select) in het donkere thema */
+.ts-wrapper .ts-control, .ts-wrapper.single.input-active .ts-control, .ts-dropdown {
+  background: var(--bs-body-bg); color: var(--bs-body-color); border-color: var(--sl-border);
+}
+.ts-wrapper.focus .ts-control { border-color: var(--sl-groen); box-shadow: 0 0 0 .2rem var(--sl-groen-zacht); }
+.ts-control input, .ts-control input::placeholder { color: var(--bs-body-color); }
+.ts-control input::placeholder { opacity: .55; }
+.ts-dropdown { z-index: 2000; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.ts-dropdown .option { color: var(--bs-body-color); }
+.ts-dropdown .active, .ts-dropdown .option:hover { background: var(--sl-groen-zacht); color: #fff; }
+.ts-dropdown .optgroup-header { background: transparent; color: var(--sl-muted); font-size: .72rem;
+  text-transform: uppercase; letter-spacing: .04em; padding-top: .5rem; }
+.ts-dropdown .no-results { color: var(--sl-muted); }
+.ts-wrapper.form-select-sm .ts-control { min-height: calc(1.5em + .5rem + 2px); padding-top: .2rem; padding-bottom: .2rem; }
+.ts-wrapper .clear-button { color: var(--sl-muted); }

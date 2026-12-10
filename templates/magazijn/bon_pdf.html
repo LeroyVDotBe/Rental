@@ -30,8 +30,8 @@
 <br>
 <table class="regels" repeat="1">
   <tr><th width="40%">Materiaal</th><th width="22%">Serienummer</th><th class="r" width="9%">Aantal</th><th class="r" width="9%">Retour</th><th class="r" width="10%">Ontbreekt</th><th class="c" width="10%">Check</th></tr>
-  {% for cat, regels in groepen.items %}
-  <tr class="groep"><td colspan="6">{{ cat }}</td></tr>
+  {% for cat, regels in groepen %}
+  {% if cat %}<tr class="groep"><td colspan="6">{{ cat }}</td></tr>{% endif %}
   {% for r in regels %}<tr><td>{{ r.artikel }}</td><td>{% if r.toestel %}{{ r.toestel.serienummer|default:r.toestel.code }}{% endif %}</td><td class="r">{{ r.aantal|getal }}{% if r.is_verbruik %} {{ r.artikel.eenheid }}{% endif %}</td>
     <td class="r">{% if r.aantal_retour %}{{ r.aantal_retour|getal }}{% endif %}</td><td class="r">{% if r.aantal_ontbrekend %}{{ r.aantal_ontbrekend|getal }}{% endif %}</td><td class="c">[&nbsp;&nbsp;&nbsp;]</td></tr>{% endfor %}
   {% endfor %}
