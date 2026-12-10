@@ -86,17 +86,13 @@ class ArtikelNieuw(OrgCreateView):
     model = Artikel
     form_class = ArtikelForm
     titel = 'Nieuw artikel'
+    annuleer_url = reverse_lazy('inventaris:artikelen')
+    nog_een_overnemen = ('categorie', 'soort', 'locatie', 'merk', 'eenheid')
 
     def get_form_kwargs(self):
         kw = super().get_form_kwargs()
         kw['prijzen'] = _prijzen(self.request, True)
         return kw
-
-    def get_initial(self):
-        init = super().get_initial()
-        if self.request.GET.get('categorie'):
-            init['categorie'] = self.request.GET['categorie']
-        return init
 
     def form_valid(self, form):
         resp = super().form_valid(form)

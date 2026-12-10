@@ -21,3 +21,13 @@
   </div>
 </div>
 {% endblock %}
+{% block scripts %}
+<script>
+// snel na elkaar invoeren: cursor meteen in het eerste lege tekstveld
+(() => {
+  const el = [...document.querySelectorAll('.sl-content form input[type=text], .sl-content form input:not([type]), .sl-content form textarea')]
+    .find(i => !i.value && i.offsetParent !== null);
+  if (el && !document.querySelector('.is-invalid, .text-danger')) el.focus();
+})();
+</script>
+{% endblock %}

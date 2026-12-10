@@ -627,3 +627,35 @@ class InstellingenTest(Basis):
         self.client.post(f'/instellingen/organisatie/{self.af.pk}/actief/')
         self.af.refresh_from_db()
         self.assertFalse(self.af.actief)
+
+
+class NogEenTest(Basis):
+    def test_artikel_opslaan_en_nog_een(self):
+        self.login('eigenaar', self.sl)
+        from inventaris.models import Categorie
+        cat = Categorie.objects.get(organisatie=self.sl, naam='Geluid')
+        r = self.client.get('/inventaris/nieuw/')
+        self.assertContains(r, 'Opslaan &amp; nog een')
+        r = self.client.post('/inventaris/nieuw/', {
+            'naam': 'Monitor 12"', 'categorie': cat.pk, 'soort': 'aantal', 'merk': 'Merk X', 'aantal': 4,
+            'voorraad': 0, 'eenheid': 'stuk', 'min_voorraad': 0, 'huurprijs_dag': 20, 'verkoopprijs': 0,
+            'aankoopprijs': 0, 'actief': 'on', 'nog_een': '1'})
+        self.assertTrue(Artikel.objects.filter(organisatie=self.sl, naam='Monitor 12"').exists())
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r['Location'].startswith('/inventaris/nieuw/?'))
+        self.assertIn(f'categorie={cat.pk}', r['Location'])
+        self.assertIn('merk=Merk+X', r['Location'])
+        r = self.client.get(r['Location'])
+        self.assertContains(r, f'<option value="{cat.pk}" selected>')
+        self.assertContains(r, 'value="Merk X"')
+        self.assertContains(r, 'href="/inventaris/"')  # annuleren gaat terug naar de inventaris
+        # gewone knop: naar het artikel
+        r = self.client.post('/inventaris/nieuw/', {
+            'naam': 'Monitor 15"', 'categorie': cat.pk, 'soort': 'aantal', 'aantal': 2, 'voorraad': 0,
+            'eenheid': 'stuk', 'min_voorraad': 0, 'huurprijs_dag': 25, 'verkoopprijs': 0, 'aankoopprijs': 0})
+        a = Artikel.objects.get(organisatie=self.sl, naam='Monitor 15"')
+        self.assertEqual(r['Location'], a.get_absolute_url())
+
+    def test_nieuwe_opdracht_zonder_nog_een(self):
+        self.login('eigenaar', self.sl)
+        self.assertNotContains(self.client.get('/planning/opdrachten/nieuw/'), 'nog een')

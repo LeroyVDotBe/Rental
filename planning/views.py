@@ -155,6 +155,7 @@ class OpdrachtNieuw(OrgCreateView):
     form_class = OpdrachtForm
     template_name = 'planning/opdracht_form.html'
     titel = 'Nieuwe opdracht'
+    nog_een_knop = False  # na een nieuwe opdracht wil je meteen materiaal en crew toevoegen
 
     def get_initial(self):
         init = super().get_initial()

@@ -841,6 +841,7 @@ class OnderhoudLijst(OrgListView):
 
 
 class OnderhoudNieuw(OrgCreateView):
+    nog_een_overnemen = ('soort', 'gepland_op')
     module = 'magazijn'
     model = Onderhoud
     form_class = OnderhoudForm
@@ -849,7 +850,7 @@ class OnderhoudNieuw(OrgCreateView):
 
     def get_initial(self):
         init = super().get_initial()
-        init['gepland_op'] = timezone.localdate()
+        init.setdefault('gepland_op', timezone.localdate())
         for k in ('artikel', 'toestel', 'soort', 'schademelding'):
             if self.request.GET.get(k):
                 init[k] = self.request.GET[k]

@@ -43,6 +43,7 @@ def medewerker_detail(request, pk):
 
 
 class MedewerkerNieuw(OrgCreateView):
+    nog_een_overnemen = ('type',)
     module = 'personeel'
     model = Medewerker
     form_class = MedewerkerForm

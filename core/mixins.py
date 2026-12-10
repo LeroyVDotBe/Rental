@@ -1,4 +1,5 @@
 from functools import wraps
+from urllib.parse import urlencode, urlsplit
 
 from django import forms
 from django.contrib import messages
@@ -6,7 +7,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -153,13 +154,51 @@ class _OrgFormView(ModuleMixin):
         return self.titel
 
     def get_annuleer_url(self):
-        return self.annuleer_url or self.request.META.get('HTTP_REFERER') or reverse_lazy('dashboard')
+        if self.annuleer_url:
+            return self.annuleer_url
+        terug = self.request.GET.get('terug', '')
+        if terug.startswith('/') and not terug.startswith('//'):
+            return terug
+        referer = self.request.META.get('HTTP_REFERER', '')
+        if referer and urlsplit(referer).path != self.request.path:
+            return referer
+        return reverse_lazy('dashboard')
 
 
 class OrgCreateView(_OrgFormView, CreateView):
+    # Knop "Opslaan & nog een": na opslaan meteen een leeg formulier. De velden in nog_een_overnemen
+    # worden ingevuld met de waarde van het vorige item (bv. dezelfde categorie bij veel artikels na elkaar).
+    nog_een_knop = True
+    nog_een_overnemen = ()
+
+    def get_initial(self):
+        init = super().get_initial()
+        for veld in self.nog_een_overnemen:
+            if self.request.GET.get(veld):
+                init[veld] = self.request.GET[veld]
+        return init
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['nog_een'] = self.nog_een_knop
+        return ctx
+
     def form_valid(self, form):
         form.instance.organisatie = self.request.organisatie
         resp = super().form_valid(form)
+        if self.nog_een_knop and 'nog_een' in self.request.POST:
+            messages.success(self.request, f'"{self.object}" werd aangemaakt. Vul het volgende in.')
+            params = {}
+            for veld in self.nog_een_overnemen:
+                waarde = form.cleaned_data.get(veld)
+                if waarde not in (None, ''):
+                    params[veld] = getattr(waarde, 'pk', waarde)
+            terug = str(self.get_annuleer_url())
+            if terug.startswith('/'):
+                params['terug'] = terug
+            elif urlsplit(terug).path:
+                params['terug'] = urlsplit(terug).path
+            return redirect(f'{self.request.path}?{urlencode(params)}')
         messages.success(self.request, f'"{self.object}" werd aangemaakt.')
         return resp
 
