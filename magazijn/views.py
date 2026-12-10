@@ -754,6 +754,7 @@ class SchadeLijst(OrgListView):
 
 
 class SchadeNieuw(OrgCreateView):
+    prijsvelden = ('herstelkosten', 'doorrekenen')
     module = 'magazijn'
     model = Schademelding
     form_class = SchadeForm
@@ -773,6 +774,7 @@ class SchadeNieuw(OrgCreateView):
 
 
 class SchadeWijzig(OrgUpdateView):
+    prijsvelden = ('herstelkosten', 'doorrekenen')
     module = 'magazijn'
     model = Schademelding
     form_class = SchadeForm
@@ -840,6 +842,7 @@ class OnderhoudLijst(OrgListView):
 
 
 class OnderhoudNieuw(OrgCreateView):
+    prijsvelden = ('kosten',)
     nog_een_overnemen = ('soort', 'gepland_op')
     module = 'magazijn'
     model = Onderhoud
@@ -857,6 +860,7 @@ class OnderhoudNieuw(OrgCreateView):
 
 
 class OnderhoudWijzig(OrgUpdateView):
+    prijsvelden = ('kosten',)
     module = 'magazijn'
     model = Onderhoud
     form_class = OnderhoudForm

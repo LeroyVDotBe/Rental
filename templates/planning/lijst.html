@@ -15,17 +15,17 @@
       {% for k, v in statussen %}<option value="{{ k }}" {% if request.GET.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><select name="type" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">Crew &amp; verhuur</option>
       <option value="crew" {% if request.GET.type == 'crew' %}selected{% endif %}>Met crew</option><option value="verhuur" {% if request.GET.type == 'verhuur' %}selected{% endif %}>Losse verhuur</option></select></div>
-    {% if rol != 'freelancer' %}<div class="col-6 col-md-2"><select name="facturatie" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">Facturatie: alle</option>
+    {% if not alleen_eigen %}<div class="col-6 col-md-2"><select name="facturatie" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">Facturatie: alle</option>
       {% for k, v in facturatie_keuzes %}<option value="{{ k }}" {% if request.GET.facturatie == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>{% endif %}
   </form></div>
   <div class="table-responsive"><table class="table table-hover">
-    <thead><tr><th>Periode</th><th>Opdracht</th><th class="d-none d-md-table-cell">Klant</th><th class="d-none d-lg-table-cell">Locatie</th><th class="d-none d-md-table-cell">Type</th><th>Status</th>{% if rol != 'freelancer' %}<th class="d-none d-xl-table-cell">Facturatie</th>{% endif %}</tr></thead>
+    <thead><tr><th>Periode</th><th>Opdracht</th><th class="d-none d-md-table-cell">Klant</th><th class="d-none d-lg-table-cell">Locatie</th><th class="d-none d-md-table-cell">Type</th><th>Status</th>{% if not alleen_eigen %}<th class="d-none d-xl-table-cell">Facturatie</th>{% endif %}</tr></thead>
     <tbody>{% for o in object_list %}<tr data-href="{{ o.get_absolute_url }}">
       <td class="small text-nowrap">{{ o.opbouw_start|date:"D d/m/Y H:i" }}<br><span class="text-muted">→ {{ o.afbraak_einde|date:"D d/m H:i" }}</span></td>
       <td><a href="{{ o.get_absolute_url }}" class="fw-semibold">{{ o.titel }}</a><div class="small text-muted">{{ o.nummer }}</div></td>
       <td class="d-none d-md-table-cell">{{ o.klant }}</td><td class="d-none d-lg-table-cell small">{{ o.locatie_naam }}</td>
       <td class="d-none d-md-table-cell small">{{ o.get_type_display }}</td><td>{% status_badge o %}</td>
-      {% if rol != 'freelancer' %}<td class="d-none d-xl-table-cell">{% status_badge o 'facturatie' %}</td>{% endif %}</tr>
+      {% if not alleen_eigen %}<td class="d-none d-xl-table-cell">{% status_badge o 'facturatie' %}</td>{% endif %}</tr>
     {% empty %}<tr><td colspan="7" class="leeg"><i class="bi bi-calendar-x"></i>Geen opdrachten gevonden.</td></tr>{% endfor %}</tbody></table></div>
   {% include 'core/_paginering.html' %}
 </div>

@@ -53,7 +53,7 @@ class Command(BaseCommand):
                 g.set_password(wachtwoord)
                 g.save()
             for org in Organisatie.objects.all():
-                Lidmaatschap.objects.get_or_create(gebruiker=g, organisatie=org, defaults={'rol': Rol.EIGENAAR})
+                Lidmaatschap.objects.get_or_create(gebruiker=g, organisatie=org, defaults={'rol': Rol.eigenaar_van(org)})
         self.stdout.write(self.style.SUCCESS(
             f'Superadmin "{gebruiker}" aangemaakt. Je kan ADMIN_WACHTWOORD nu weer leegmaken; '
             f'wijzig het wachtwoord later via Profiel & wachtwoord.'))

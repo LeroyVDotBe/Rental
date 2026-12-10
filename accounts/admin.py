@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Gebruiker, Lidmaatschap, Organisatie
+from .models import Gebruiker, Lidmaatschap, Organisatie, Rol, Uitnodiging
 
 
 class LidmaatschapInline(admin.TabularInline):
@@ -19,3 +19,16 @@ class GebruikerAdmin(UserAdmin):
 class OrganisatieAdmin(admin.ModelAdmin):
     list_display = ('naam', 'ondernemingsnummer', 'actief')
     inlines = [LidmaatschapInline]
+
+
+@admin.register(Rol)
+class RolAdmin(admin.ModelAdmin):
+    list_display = ('naam', 'organisatie', 'is_eigenaar', 'alleen_eigen_opdrachten')
+    list_filter = ('organisatie',)
+
+
+@admin.register(Uitnodiging)
+class UitnodigingAdmin(admin.ModelAdmin):
+    list_display = ('organisatie', 'naam', 'email', 'rol', 'aangemaakt', 'verloopt_op', 'gebruikt_op', 'ingetrokken')
+    list_filter = ('organisatie',)
+    readonly_fields = ('token',)

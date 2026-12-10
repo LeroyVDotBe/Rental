@@ -5,8 +5,7 @@ from django.db.models import Count, Q, Sum
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from accounts.models import Rol
-from accounts.rollen import mag
+from accounts.rollen import alleen_eigen, mag
 from core.mixins import module_vereist
 from inventaris.models import Artikel, Categorie, Toestel
 from klanten.models import Klant
@@ -21,7 +20,7 @@ from planning.models import CrewToewijzing, Opdracht, Reservering
 def start(request):
     if request.organisatie is None:
         return render(request, 'core/geen_organisatie.html')
-    if request.rol == Rol.FREELANCER:
+    if alleen_eigen(request.rol):
         return redirect('planning:mijn')
     return dashboard(request)
 
@@ -134,7 +133,7 @@ def dashboard(request):
         w.append(('info', 'clipboard', f'{concepten} uitleverbon(nen) klaar te zetten (concept)',
                   '/magazijn/bonnen/?status=concept'))
 
-    toon_waarde = mag(request.rol, 'inventaris_prijzen')
+    toon_waarde = mag(request.rol, 'prijzen')
     waarde = 0
     if toon_waarde:
         for a in Artikel.objects.filter(organisatie=org, actief=True).prefetch_related('toestellen'):
@@ -178,7 +177,7 @@ def zoeken(request):
         if mag(request.rol, 'klanten'):
             res['Klanten'] = [(str(k), k.get_absolute_url(), k.gemeente) for k in Klant.objects.filter(
                 organisatie=org).filter(Q(naam__icontains=q) | Q(contactpersonen__naam__icontains=q)).distinct()[:15]]
-        if mag(request.rol, 'planning') and request.rol != Rol.FREELANCER:
+        if mag(request.rol, 'planning') and not alleen_eigen(request.rol):
             res['Opdrachten'] = [(str(o), o.get_absolute_url(), str(o.klant)) for o in Opdracht.objects.filter(
                 organisatie=org).filter(Q(titel__icontains=q) | Q(nummer__icontains=q) | Q(klant__naam__icontains=q))
                 .select_related('klant')[:15]]

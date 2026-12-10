@@ -1,4 +1,4 @@
-from .rollen import MODULES, mag
+from .rollen import MODULES, alleen_eigen, mag
 
 
 def organisatie(request):
@@ -12,6 +12,7 @@ def organisatie(request):
         'org': org,
         'inst': Instellingen.voor(org),
         'rol': rol,
+        'alleen_eigen': alleen_eigen(rol),
         'rechten': rechten,
         'schrijfrechten': schrijfrechten,
         'mijn_organisaties': user.organisaties() if user and user.is_authenticated else [],

@@ -17,7 +17,7 @@ from .models import Artikel, Categorie, Locatie, Toestel, Voorraadmutatie, zoek_
 
 
 def _prijzen(request, schrijven=False):
-    return mag(request.rol, 'inventaris_prijzen', schrijven)
+    return mag(request.rol, 'prijzen', schrijven)
 
 
 # ---------------------------------------------------------------- artikelen

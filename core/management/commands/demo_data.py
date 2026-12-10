@@ -42,20 +42,21 @@ class Command(BaseCommand):
 
         eigenaar = self._gebruiker('eigenaar', 'Eigenaar', 'S&L', 'admin1234', superuser=True)
         for org in (sl, af):
-            Lidmaatschap.objects.get_or_create(gebruiker=eigenaar, organisatie=org, defaults={'rol': Rol.EIGENAAR})
+            Lidmaatschap.objects.get_or_create(gebruiker=eigenaar, organisatie=org,
+                                               defaults={'rol': Rol.standaard(org, 'eigenaar')})
         if opts['leeg']:
             self.stdout.write(self.style.SUCCESS('Organisaties aangemaakt. Login: eigenaar / admin1234'))
             return
 
-        rollen = [('beheerder', 'Bart', 'Beheer', Rol.BEHEERDER), ('medewerker', 'Mieke', 'Planning', Rol.MEDEWERKER),
-                  ('magazijn', 'Wout', 'Magazijn', Rol.MAGAZIJN), ('freelancer', 'Fien', 'Freelance', Rol.FREELANCER)]
+        rollen = [('beheerder', 'Bart', 'Beheer', 'beheerder'), ('medewerker', 'Mieke', 'Planning', 'medewerker'),
+                  ('magazijn', 'Wout', 'Magazijn', 'magazijn'), ('freelancer', 'Fien', 'Freelance', 'freelancer')]
         gebruikers = {}
         for username, vn, an, rol in rollen:
             g = self._gebruiker(username, vn, an, 'demo1234')
-            Lidmaatschap.objects.get_or_create(gebruiker=g, organisatie=sl, defaults={'rol': rol})
+            Lidmaatschap.objects.get_or_create(gebruiker=g, organisatie=sl, defaults={'rol': Rol.standaard(sl, rol)})
             gebruikers[username] = g
         Lidmaatschap.objects.get_or_create(gebruiker=gebruikers['medewerker'], organisatie=af,
-                                           defaults={'rol': Rol.BEHEERDER})
+                                           defaults={'rol': Rol.standaard(af, 'beheerder')})
 
         if Artikel.objects.filter(organisatie=sl).exists():
             self.stdout.write('Demodata bestaat al – enkel gebruikers gecontroleerd.')

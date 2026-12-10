@@ -1,31 +1,117 @@
 {% extends 'base.html' %}
-{% block titel %}Gebruikers{% endblock %}
+{% block titel %}Gebruikers &amp; rollen{% endblock %}
 {% block inhoud %}
 <div class="paginakop">
   <div><div class="kruimel">{{ org }}</div><h1>Gebruikers &amp; rollen</h1></div>
-  <div class="acties"><a href="{% url 'gebruiker_nieuw' %}" class="btn btn-primary"><i class="bi bi-person-plus"></i> Gebruiker toevoegen</a></div>
+  <div class="acties">
+    {% if request.user.is_superuser %}<a href="{% url 'alle_gebruikers' %}" class="btn btn-dark"><i class="bi bi-people"></i> Alle accounts</a>{% endif %}
+    {% if kan_beheren %}
+    <a href="{% url 'gebruiker_nieuw' %}" class="btn btn-dark"><i class="bi bi-person-plus"></i> Account aanmaken</a>
+    <a href="{% url 'uitnodiging_nieuw' %}" class="btn btn-primary"><i class="bi bi-envelope-plus"></i> Iemand uitnodigen</a>
+    {% endif %}
+  </div>
 </div>
-<div class="row g-3">
-  <div class="col-xl-8"><div class="card"><div class="table-responsive"><table class="table table-hover">
-    <thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>E-mail</th><th>Rol</th><th>Status</th><th></th></tr></thead>
+<p class="text-muted" style="max-width:820px">Enkel de mensen hieronder hebben toegang tot <b>{{ org }}</b>. Wat ze mogen zien en doen, hangt af van hun rol. Wie bij meerdere organisaties werkt, krijgt per organisatie een eigen rol en ziet nooit gegevens van organisaties waar hij geen toegang toe heeft.</p>
+
+{% if nieuwe_link %}
+<div class="alert alert-success">
+  <div class="fw-semibold mb-1"><i class="bi bi-link-45deg"></i> Uitnodigingslink voor {{ nieuwe_link.voor }}{% if nieuwe_link.gemaild %} (ook gemaild){% endif %}</div>
+  <div class="small mb-2">Stuur deze link door. Hij werkt één keer; daarna is hij ongeldig.</div>
+  <div class="input-group">
+    <input class="form-control font-monospace" id="uitnodiging-link" value="{{ nieuwe_link.link }}" readonly onclick="this.select()">
+    <button class="btn btn-primary" type="button" id="kopieer-link"><i class="bi bi-clipboard"></i> Kopiëren</button>
+  </div>
+</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-people"></i> Mensen met toegang <span class="badge text-bg-dark border ms-1">{{ leden|length }}</span></div>
+  <div class="table-responsive"><table class="table table-hover mb-0">
+    <thead><tr><th>Naam</th><th>Gebruikersnaam</th><th class="d-none d-md-table-cell">E-mail</th><th>Rol</th><th>Toegang</th><th></th></tr></thead>
     <tbody>
     {% for l in leden %}
-      <tr>
-        <td>{{ l.gebruiker.get_full_name|default:"–" }}</td><td>{{ l.gebruiker.username }}</td><td>{{ l.gebruiker.email }}</td>
-        <td><span class="badge text-bg-dark border">{{ l.get_rol_display }}</span></td>
-        <td>{% if l.actief %}<span class="badge text-bg-success">Actief</span>{% else %}<span class="badge text-bg-secondary">Inactief</span>{% endif %}</td>
-        <td class="text-end"><a href="{% url 'gebruiker_wijzig' l.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-pencil"></i></a></td>
+      <tr class="{% if not l.actief %}text-muted{% endif %}">
+        <td>{{ l.gebruiker.get_full_name|default:"–" }}{% if l.gebruiker == request.user %} <span class="small text-muted">(jij)</span>{% endif %}</td>
+        <td>{{ l.gebruiker.username }}</td><td class="d-none d-md-table-cell">{{ l.gebruiker.email }}</td>
+        <td><span class="badge {% if l.rol.is_eigenaar %}text-bg-warning{% else %}text-bg-dark border{% endif %}">{{ l.rol }}</span></td>
+        <td>{% if l.actief %}<span class="badge text-bg-success">Actief</span>{% else %}<span class="badge text-bg-secondary">Gepauzeerd</span>{% endif %}</td>
+        <td class="text-end text-nowrap">{% if kan_beheren and l.beheerbaar %}
+          <a href="{% url 'gebruiker_wijzig' l.pk %}" class="btn btn-sm btn-dark" title="Rol of toegang wijzigen"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{% url 'gebruiker_verwijder' l.pk %}" class="d-inline" onsubmit="return confirm('Toegang van {{ l.gebruiker|escapejs }} tot {{ org|escapejs }} intrekken? Het account blijft bestaan.')">{% csrf_token %}
+            <button class="btn btn-sm btn-dark text-danger" title="Toegang intrekken"><i class="bi bi-person-x"></i></button></form>
+        {% endif %}</td>
       </tr>
     {% endfor %}
-    </tbody></table></div></div></div>
-  <div class="col-xl-4"><div class="card"><div class="card-header"><i class="bi bi-shield-check"></i> Rollen</div><div class="card-body small">
-    <dl class="mb-0">
-      <dt>Eigenaar</dt><dd class="text-muted">Alles, inclusief organisaties beheren.</dd>
-      <dt>Beheerder</dt><dd class="text-muted">Alles binnen de organisatie, inclusief gebruikers en prijzen.</dd>
-      <dt>Medewerker</dt><dd class="text-muted">Planning, offertes, klanten, inventaris en magazijn.</dd>
-      <dt>Magazijnmedewerker</dt><dd class="text-muted">Inventaris, magazijn en uitleverbonnen; planning lezen. Geen prijzen.</dd>
-      <dt>Freelancer</dt><dd class="text-muted mb-0">Enkel eigen planning, opdrachten waarop hij staat en eigen beschikbaarheid.</dd>
-    </dl>
-  </div></div></div>
+    </tbody></table></div>
 </div>
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center"><span><i class="bi bi-shield-check"></i> Rollen in {{ org }}</span>
+        {% if kan_beheren %}<a href="{% url 'rol_nieuw' %}" class="ms-auto small"><i class="bi bi-plus-lg"></i> Nieuwe rol</a>{% endif %}</div>
+      <div class="list-group list-group-flush">
+      {% for r in rollen %}
+        <div class="list-group-item">
+          <div class="d-flex align-items-start gap-2">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">{{ r }} {% if r.is_eigenaar %}<i class="bi bi-star-fill text-warning small" title="Mag alles"></i>{% endif %}
+                <span class="small text-muted fw-normal">· {{ r.n_leden }} gebruiker{{ r.n_leden|pluralize:"s" }}</span></div>
+              {% if r.beschrijving %}<div class="small text-muted">{{ r.beschrijving }}</div>{% endif %}
+              <div class="mt-1">{% if r.is_eigenaar %}<span class="badge text-bg-warning">Alle rechten</span>{% else %}
+                {% if r.alleen_eigen_opdrachten %}<span class="badge text-bg-info">enkel eigen opdrachten</span>{% endif %}
+                {% for naam, niveau in r.overzicht %}<span class="badge {% if niveau == 2 %}text-bg-success{% else %}text-bg-dark border{% endif %} fw-normal">{{ naam }}{% if niveau == 1 %} (lezen){% endif %}</span> {% empty %}<span class="small text-muted">Geen toegang tot modules</span>{% endfor %}
+              {% endif %}</div>
+            </div>
+            {% if kan_beheren %}<div class="text-nowrap">
+              <a href="{% url 'rol_nieuw' %}?kopie={{ r.pk }}" class="btn btn-sm btn-dark" title="Kopie maken"><i class="bi bi-copy"></i></a>
+              {% if not r.is_eigenaar %}<a href="{% url 'rol_wijzig' r.pk %}" class="btn btn-sm btn-dark" title="Rechten bewerken"><i class="bi bi-pencil"></i></a>
+              {% if not r.n_leden %}<form method="post" action="{% url 'rol_verwijder' r.pk %}" class="d-inline" onsubmit="return confirm('Rol {{ r|escapejs }} verwijderen?')">{% csrf_token %}<button class="btn btn-sm btn-dark text-danger" title="Verwijderen"><i class="bi bi-trash3"></i></button></form>{% endif %}{% endif %}
+            </div>{% endif %}
+          </div>
+        </div>
+      {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-envelope"></i> Uitnodigingen</div>
+      {% if uitnodigingen %}
+      <div class="list-group list-group-flush">
+      {% for u in uitnodigingen %}
+        <div class="list-group-item small d-flex align-items-center gap-2">
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ u.naam|default:u.email|default:"(geen naam)" }} <span class="fw-normal text-muted">als {{ u.rol }}</span></div>
+            <div class="text-muted">
+              {% if u.status == 'open' %}Geldig tot {{ u.verloopt_op|date:"d/m H:i" }}
+              {% elif u.status == 'gebruikt' %}Aanvaard door {{ u.gebruikt_door|default:"?" }} op {{ u.gebruikt_op|date:"d/m/Y" }}
+              {% elif u.status == 'verlopen' %}Verlopen{% else %}Ingetrokken{% endif %}
+            </div>
+          </div>
+          <span class="badge {% if u.status == 'open' %}text-bg-primary{% elif u.status == 'gebruikt' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ u.status }}</span>
+          {% if kan_beheren and u.status == 'open' %}
+            <a href="{% url 'uitnodiging_link' u.pk %}" class="btn btn-sm btn-dark" title="Link opnieuw tonen"><i class="bi bi-link-45deg"></i></a>
+            <form method="post" action="{% url 'uitnodiging_intrekken' u.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-dark text-danger" title="Intrekken"><i class="bi bi-x-lg"></i></button></form>
+          {% endif %}
+        </div>
+      {% endfor %}
+      </div>
+      {% else %}<div class="card-body small text-muted">Nog geen uitnodigingen. Met <b>Iemand uitnodigen</b> maak je een link waarmee iemand toegang krijgt tot {{ org }}, met de rol die jij kiest.</div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const knop = document.getElementById('kopieer-link');
+  if (!knop) return;
+  knop.addEventListener('click', async () => {
+    const veld = document.getElementById('uitnodiging-link');
+    try { await navigator.clipboard.writeText(veld.value); } catch (e) { veld.select(); document.execCommand('copy'); }
+    knop.innerHTML = '<i class="bi bi-check-lg"></i> Gekopieerd';
+  });
+})();
+</script>
 {% endblock %}

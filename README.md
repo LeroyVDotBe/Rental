@@ -59,7 +59,7 @@ in de projectmap.
 
 | App | Inhoud |
 |-----|--------|
-| `accounts` | Gebruikers, organisaties, rollen (`accounts/rollen.py` = rechtenmatrix), organisatiewissel |
+| `accounts` | Gebruikers, organisaties, rollen per organisatie met instelbare rechten (modules in `accounts/rollen.py`), uitnodigingen, organisatiewissel |
 | `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen |
 | `klanten` | Bedrijven/particulieren, contactpersonen, btw-regime, historiek |
 | `planning` | Opdrachten (crew of losse verhuur), kalender dag/week/maand, reserveringen met controle op dubbele boekingen, externe inhuur, crew |
@@ -68,6 +68,21 @@ in de projectmap.
 | `magazijn` | Uitleverbonnen (laden/aanvinken, scannen, handtekening, PDF, gedeeltelijke retour), retour scannen, schade, ontbrekend, onderhoud |
 | `instellingen` | Instellingenpagina per organisatie (bedrijfsgegevens, werking, huisstijl, CSV-export); tabblad Systeem met back-up en organisatiebeheer enkel voor de superadmin |
 | `core` | Dashboard, zoeken, generieke views/mixins, PDF/QR-hulpfuncties |
+
+## Toegang en rollen
+
+- Een gebruiker ziet enkel de organisaties waar hij lid van is. Per organisatie heeft hij een eigen rol.
+- Elke organisatie krijgt bij het aanmaken vijf standaardrollen (eigenaar, beheerder, medewerker,
+  magazijnmedewerker, freelancer). Die zijn per organisatie aan te passen bij **Gebruikers & rollen**,
+  en je kan er nieuwe bij maken: per onderdeel geen / lezen / schrijven.
+- Het recht **Prijzen, tarieven en kosten** bepaalt of iemand bedragen ziet (huurprijzen, dagprijzen,
+  crewkost, herstelkosten, ...). Offertes bevatten altijd prijzen.
+- **Enkel eigen opdrachten**: de gebruiker ziet alleen opdrachten waarop hij zelf als crew staat.
+- Niemand kan een rol toekennen of maken met meer rechten dan hij zelf heeft; er blijft altijd
+  minstens één actieve eigenaar.
+- Toegang geven gebeurt met een **uitnodigingslink** (eenmalig, standaard 7 dagen geldig). Wie al een
+  account heeft (bv. bij een andere organisatie), meldt aan en aanvaardt; anders maakt hij een account.
+  Met `EMAIL_HOST` e.a. ingesteld wordt de link ook gemaild.
 
 ## Belangrijke werking
 

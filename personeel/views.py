@@ -43,6 +43,7 @@ def medewerker_detail(request, pk):
 
 
 class MedewerkerNieuw(OrgCreateView):
+    prijsvelden = ('dagprijs',)
     nog_een_overnemen = ('type',)
     module = 'personeel'
     model = Medewerker
@@ -51,6 +52,7 @@ class MedewerkerNieuw(OrgCreateView):
 
 
 class MedewerkerWijzig(OrgUpdateView):
+    prijsvelden = ('dagprijs',)
     module = 'personeel'
     model = Medewerker
     form_class = MedewerkerForm
@@ -75,8 +77,16 @@ class FunctieLijst(OrgListView):
                      'nieuw_url': 'personeel:functie_nieuw', 'wijzig_url': 'personeel:functie_wijzig',
                      'verwijder_url': 'personeel:functie_verwijder'}
 
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        if not mag(self.request.rol, 'prijzen'):
+            ctx['titel'] = 'Functies'
+            ctx['kolommen'] = [k for k in ctx['kolommen'] if '|euro' not in k[1]]
+        return ctx
+
 
 class FunctieNieuw(OrgCreateView):
+    prijsvelden = ('dagprijs', 'kostprijs')
     module = 'personeel'
     model = Functie
     form_class = FunctieForm
@@ -85,6 +95,7 @@ class FunctieNieuw(OrgCreateView):
 
 
 class FunctieWijzig(OrgUpdateView):
+    prijsvelden = ('dagprijs', 'kostprijs')
     module = 'personeel'
     model = Functie
     form_class = FunctieForm

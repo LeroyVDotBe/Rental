@@ -25,7 +25,7 @@
         {% if klant.website %}<dt>Website</dt><dd>{{ klant.website }}</dd>{% endif %}
         {% if klant.standaard_korting %}<dt>Korting</dt><dd>{{ klant.standaard_korting|getal }}%</dd>{% endif %}
         {% if klant.octopus_klantcode %}<dt>Octopus</dt><dd>{{ klant.octopus_klantcode }}</dd>{% endif %}
-        <dt>Omzet (offertes)</dt><dd>{{ omzet_offertes|euro }}</dd>
+        {% if rechten.prijzen or rechten.offertes %}<dt>Omzet (offertes)</dt><dd>{{ omzet_offertes|euro }}</dd>{% endif %}
       </dl>
       {% if klant.notities %}<p class="small mt-3 mb-0">{{ klant.notities|linebreaksbr }}</p>{% endif %}
     </div></div>
@@ -55,7 +55,7 @@
         {% empty %}<tr><td colspan="5" class="leeg">Nog geen opdrachten.</td></tr>{% endfor %}</tbody></table></div></div></div>
       <div class="tab-pane fade" id="t-off"><div class="card"><div class="table-responsive"><table class="table table-hover">
         <thead><tr><th>Datum</th><th>Offerte</th><th>Status</th><th class="text-end">Totaal excl.</th></tr></thead>
-        <tbody>{% for o in offertes %}<tr data-href="{{ o.get_absolute_url }}"><td class="small">{{ o.datum|date:"d/m/Y" }}</td><td><a href="{{ o.get_absolute_url }}">{{ o }}</a></td><td>{% status_badge o %}</td><td class="text-end">{{ o.totaal_excl|euro }}</td></tr>
+        <tbody>{% for o in offertes %}<tr data-href="{{ o.get_absolute_url }}"><td class="small">{{ o.datum|date:"d/m/Y" }}</td><td><a href="{{ o.get_absolute_url }}">{{ o }}</a></td><td>{% status_badge o %}</td><td class="text-end">{% if rechten.prijzen or rechten.offertes %}{{ o.totaal_excl|euro }}{% endif %}</td></tr>
         {% empty %}<tr><td colspan="4" class="leeg">Nog geen offertes.</td></tr>{% endfor %}</tbody></table></div></div></div>
       <div class="tab-pane fade" id="t-bon"><div class="card"><div class="table-responsive"><table class="table table-hover">
         <thead><tr><th>Bon</th><th>Opdracht</th><th>Uit</th><th>Status</th></tr></thead>
@@ -63,7 +63,7 @@
         {% empty %}<tr><td colspan="4" class="leeg">Geen uitleverbonnen.</td></tr>{% endfor %}</tbody></table></div></div></div>
       <div class="tab-pane fade" id="t-schade"><div class="card"><div class="table-responsive"><table class="table table-hover">
         <thead><tr><th>Datum</th><th>Materiaal</th><th>Omschrijving</th><th>Status</th><th>Doorrekenen</th></tr></thead>
-        <tbody>{% for s in schade %}<tr data-href="{% url 'magazijn:schade_wijzig' s.pk %}"><td class="small">{{ s.aangemaakt|date:"d/m/Y" }}</td><td>{{ s.toestel|default:s.artikel }}</td><td class="small">{{ s.omschrijving|truncatechars:60 }}</td><td>{% status_badge s %}</td><td>{% if s.doorrekenen %}<i class="bi bi-check-lg text-groen"></i> {{ s.herstelkosten|euro }}{% endif %}</td></tr>
+        <tbody>{% for s in schade %}<tr data-href="{% url 'magazijn:schade_wijzig' s.pk %}"><td class="small">{{ s.aangemaakt|date:"d/m/Y" }}</td><td>{{ s.toestel|default:s.artikel }}</td><td class="small">{{ s.omschrijving|truncatechars:60 }}</td><td>{% status_badge s %}</td><td>{% if s.doorrekenen %}<i class="bi bi-check-lg text-groen"></i>{% if rechten.prijzen %} {{ s.herstelkosten|euro }}{% endif %}{% endif %}</td></tr>
         {% empty %}<tr><td colspan="5" class="leeg">Geen schade geregistreerd.</td></tr>{% endfor %}</tbody></table></div></div></div>
     </div>
   </div>

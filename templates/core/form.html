@@ -2,6 +2,7 @@
 {% block titel %}{{ titel }}{% endblock %}
 {% block inhoud %}
 <div class="paginakop"><h1>{{ titel }}</h1></div>
+{% if uitleg %}<p class="text-muted" style="max-width: 980px">{{ uitleg }}</p>{% endif %}
 <div class="card" style="max-width: 980px">
   <div class="card-body">
     <form method="post" {% if multipart or form.is_multipart %}enctype="multipart/form-data"{% endif %} novalidate>

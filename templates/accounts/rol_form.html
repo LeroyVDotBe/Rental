@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block titel %}{% if rol.pk %}Rol {{ rol }}{% else %}Nieuwe rol{% endif %}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'gebruikers' %}">Gebruikers &amp; rollen</a></div>
+  <h1>{% if rol.pk %}Rol: {{ rol }}{% else %}Nieuwe rol{% endif %}</h1></div>
+</div>
+<form method="post" novalidate style="max-width:980px">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{% for f in form.non_field_errors %}<div>{{ f }}</div>{% endfor %}</div>{% endif %}
+  {% if form.vergrendeld %}<div class="alert alert-warning small">De eigenaarsrol mag altijd alles; enkel de naam en beschrijving zijn aan te passen.</div>{% endif %}
+  <div class="card mb-3"><div class="card-body"><div class="row g-3">
+    {% with veld=form.naam %}{% include 'core/_veld.html' %}{% endwith %}
+    {% with veld=form.beschrijving %}{% include 'core/_veld.html' %}{% endwith %}
+    {% with veld=form.alleen_eigen_opdrachten %}{% include 'core/_veld.html' %}{% endwith %}
+  </div></div></div>
+
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center"><span><i class="bi bi-ui-checks-grid"></i> Rechten per onderdeel</span>
+      {% if not form.vergrendeld %}<span class="ms-auto small">Alles op:
+        <a href="#" data-alles="0">geen</a> · <a href="#" data-alles="1">lezen</a> · <a href="#" data-alles="2">schrijven</a></span>{% endif %}</div>
+    <div class="table-responsive"><table class="table mb-0 align-middle rechten-tabel">
+      <tbody>
+      {% for veld in form.module_velden %}
+        <tr class="{% if veld.name == 'm_prijzen' %}rij-prijzen{% endif %}">
+          <td style="width:45%"><div class="fw-semibold">{% if veld.name == 'm_prijzen' %}<i class="bi bi-currency-euro text-warning"></i> {% endif %}{{ veld.label }}</div>
+            <div class="small text-muted">{{ veld.help_text }}</div>
+            {% for f in veld.errors %}<div class="text-danger small">{{ f }}</div>{% endfor %}</td>
+          <td><div class="btn-group btn-group-sm flex-wrap" role="group">
+            {% for keuze in veld %}
+              <input type="radio" class="btn-check" name="{{ keuze.data.name }}" id="{{ keuze.id_for_label }}" value="{{ keuze.data.value }}" {% if keuze.data.selected %}checked{% endif %} {% if form.vergrendeld %}disabled{% endif %}>
+              <label class="btn {% if keuze.data.value == 0 %}btn-outline-secondary{% elif keuze.data.value == 1 %}btn-outline-info{% else %}btn-outline-success{% endif %}" for="{{ keuze.id_for_label }}">{{ keuze.choice_label }}</label>
+            {% endfor %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  <p class="small text-muted">Wijzigingen gelden meteen voor iedereen met deze rol in {{ org }}. Andere organisaties hebben hun eigen rollen.</p>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Opslaan</button>
+    <a href="{% url 'gebruikers' %}" class="btn btn-dark">Annuleren</a>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-alles]').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault();
+  const n = a.dataset.alles;
+  document.querySelectorAll('.rechten-tabel tr').forEach(rij => {
+    const r = rij.querySelector(`input[value="${n}"]`) || rij.querySelector('input[value="1"]');
+    if (r) r.checked = true;
+  });
+}));
+</script>
+{% endblock %}

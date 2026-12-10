@@ -153,6 +153,16 @@ class _OrgFormView(ModuleMixin):
     def get_titel(self):
         return self.titel
 
+    # Velden met bedragen: weggelaten voor rollen zonder schrijfrecht op 'prijzen' (de waarde blijft dan behouden).
+    prijsvelden = ()
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        if self.prijsvelden and not mag(self.request.rol, 'prijzen', True):
+            for naam in self.prijsvelden:
+                form.fields.pop(naam, None)
+        return form
+
     def get_annuleer_url(self):
         if self.annuleer_url:
             return self.annuleer_url

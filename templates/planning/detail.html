@@ -43,7 +43,7 @@
         {% if o.projectleider %}<dt>Projectleider</dt><dd>{{ o.projectleider }}</dd>{% endif %}
         {% if not freelancer %}
         <dt>Facturatie</dt><dd>{% status_badge o 'facturatie' %} {% if o.octopus_factuurnummer %}<span class="small">Octopus {{ o.octopus_factuurnummer }}</span>{% endif %}</dd>
-        {% if offerte %}<dt>Offerte</dt><dd><a href="{{ offerte.get_absolute_url }}">{{ offerte.nummer }}</a> ({{ offerte.totaal_excl|euro }} excl.)</dd>{% endif %}
+        {% if offerte %}<dt>Offerte</dt><dd><a href="{{ offerte.get_absolute_url }}">{{ offerte.nummer }}</a>{% if rechten.prijzen or rechten.offertes %} ({{ offerte.totaal_excl|euro }} excl.){% endif %}</dd>{% endif %}
         {% endif %}
       </dl>
       {% if o.opmerkingen %}<div class="small mt-3 p-2 rounded" style="background:var(--sl-surface-2)">{{ o.opmerkingen|linebreaksbr }}</div>{% endif %}

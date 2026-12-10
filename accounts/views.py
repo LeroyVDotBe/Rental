@@ -1,15 +1,28 @@
+import logging
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
+from django.core.exceptions import PermissionDenied
+from django.core.mail import send_mail
+from django.db import transaction
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.mixins import module_vereist
 
-from .forms import (LidmaatschapForm, LoginForm, NieuweGebruikerForm, OrganisatieForm, ProfielForm,
-                    WachtwoordForm)
-from .models import Gebruiker, Lidmaatschap, Organisatie, Rol
+from .forms import (AanmeldForm, LidmaatschapForm, LoginForm, NieuweGebruikerForm, OrganisatieForm, ProfielForm,
+                    RolForm, UitnodigingForm, WachtwoordForm)
+from .models import Gebruiker, Lidmaatschap, Organisatie, Rol, Uitnodiging
+from .rollen import MODULES, SCHRIJVEN, mag
+
+logger = logging.getLogger(__name__)
 
 
 class Inloggen(LoginView):
@@ -48,51 +61,261 @@ def profiel(request):
 
 # ---------------------------------------------------------------- gebruikers
 
+def _mag_beheren(request, lid):
+    """Mag de huidige gebruiker dit lidmaatschap aanpassen? Geeft een foutmelding terug of None."""
+    if lid.gebruiker_id == request.user.pk:
+        return 'Je kan je eigen toegang hier niet aanpassen.'
+    if not lid.rol.valt_binnen(request.rol):
+        return f'{lid.gebruiker} heeft meer rechten dan jij; enkel een eigenaar kan dit aanpassen.'
+    return None
+
+
+def _laatste_eigenaar(lid, nieuwe_rol=None, actief=True, huidige_rol=None):
+    """Zou deze wijziging de organisatie zonder actieve eigenaar achterlaten?"""
+    huidige_rol = huidige_rol or lid.rol
+    if not huidige_rol.is_eigenaar or (actief and nieuwe_rol is not None and nieuwe_rol.is_eigenaar):
+        return False
+    return not Lidmaatschap.objects.filter(organisatie=lid.organisatie, actief=True, rol__is_eigenaar=True) \
+        .exclude(pk=lid.pk).exists()
+
+
 @module_vereist('gebruikers')
 def gebruikers(request):
-    leden = Lidmaatschap.objects.filter(organisatie=request.organisatie).select_related('gebruiker')
-    return render(request, 'accounts/gebruikers.html', {'leden': leden, 'rollen': Rol})
+    org = request.organisatie
+    leden = Lidmaatschap.objects.filter(organisatie=org).select_related('gebruiker', 'rol') \
+        .order_by('-actief', 'gebruiker__first_name', 'gebruiker__username')
+    for lid in leden:
+        lid.beheerbaar = _mag_beheren(request, lid) is None
+    uitnodigingen = [u for u in Uitnodiging.objects.filter(organisatie=org).select_related('rol', 'gebruikt_door')[:50]
+                     if u.status == 'open' or u.aangemaakt > timezone.now() - timedelta(days=30)]
+    rollen = Rol.objects.filter(organisatie=org).annotate(n_leden=Count('leden'))
+    return render(request, 'accounts/gebruikers.html', {
+        'leden': leden, 'uitnodigingen': uitnodigingen, 'rollen': rollen,
+        'kan_beheren': mag(request.rol, 'gebruikers', True),
+        'nieuwe_link': request.session.pop('nieuwe_uitnodiging', None),
+    })
 
 
 @module_vereist('gebruikers', schrijven=True)
 def gebruiker_nieuw(request):
-    form = NieuweGebruikerForm(request.POST or None, rol_van_aanmaker=request.rol)
+    form = NieuweGebruikerForm(request.POST or None, organisatie=request.organisatie, rol_van_aanmaker=request.rol)
     if request.method == 'POST' and form.is_valid():
         d = form.cleaned_data
-        gebruiker = Gebruiker.objects.filter(username=d['username']).first()
-        if gebruiker is None:
+        with transaction.atomic():
             gebruiker = Gebruiker(username=d['username'], first_name=d['first_name'],
                                   last_name=d['last_name'], email=d['email'])
             gebruiker.set_password(d['wachtwoord'])
             gebruiker.save()
-        lid, nieuw = Lidmaatschap.objects.get_or_create(
-            gebruiker=gebruiker, organisatie=request.organisatie, defaults={'rol': d['rol']}
-        )
-        if not nieuw:
-            messages.warning(request, f'{gebruiker} was al lid van {request.organisatie}.')
-        else:
-            messages.success(request, f'{gebruiker} toegevoegd als {lid.get_rol_display()}.')
+            Lidmaatschap.objects.create(gebruiker=gebruiker, organisatie=request.organisatie, rol=d['rol'])
+        messages.success(request, f'{gebruiker} aangemaakt als {d["rol"]}.')
         return redirect('gebruikers')
-    return render(request, 'core/form.html', {'form': form, 'titel': 'Gebruiker toevoegen',
-                                              'annuleer_url': '/gebruikers/'})
+    return render(request, 'core/form.html', {
+        'form': form, 'titel': 'Account aanmaken', 'annuleer_url': reverse('gebruikers'),
+        'uitleg': 'Maakt meteen een account met een wachtwoord dat jij kiest. Liever laat je mensen zelf hun '
+                  'account aanmaken via een uitnodiging; dat werkt ook voor wie al een account heeft '
+                  'bij een andere organisatie.'})
 
 
 @module_vereist('gebruikers', schrijven=True)
 def gebruiker_wijzig(request, pk):
-    lid = get_object_or_404(Lidmaatschap, pk=pk, organisatie=request.organisatie)
-    if lid.rol == Rol.EIGENAAR and request.rol != Rol.EIGENAAR:
-        messages.error(request, 'Enkel een eigenaar kan een eigenaar aanpassen.')
+    lid = get_object_or_404(Lidmaatschap.objects.select_related('gebruiker', 'rol'), pk=pk,
+                            organisatie=request.organisatie)
+    fout = _mag_beheren(request, lid)
+    if fout:
+        messages.error(request, fout)
         return redirect('gebruikers')
-    form = LidmaatschapForm(request.POST or None, instance=lid, rol_van_aanmaker=request.rol)
+    oude_rol = lid.rol
+    form = LidmaatschapForm(request.POST or None, instance=lid, organisatie=request.organisatie,
+                            rol_van_aanmaker=request.rol)
     if request.method == 'POST' and form.is_valid():
-        if lid.gebruiker == request.user and (form.cleaned_data['rol'] != request.rol or not form.cleaned_data['actief']):
-            messages.error(request, 'Je kan je eigen rol niet verlagen of jezelf deactiveren.')
+        if _laatste_eigenaar(lid, form.cleaned_data['rol'], form.cleaned_data['actief'], huidige_rol=oude_rol):
+            messages.error(request, 'Er moet minstens één actieve eigenaar overblijven.')
         else:
             form.save()
-            messages.success(request, 'Gebruiker opgeslagen.')
+            messages.success(request, f'Toegang van {lid.gebruiker} opgeslagen.')
             return redirect('gebruikers')
-    return render(request, 'core/form.html', {'form': form, 'titel': f'Rol van {lid.gebruiker}',
-                                              'annuleer_url': '/gebruikers/'})
+    return render(request, 'core/form.html', {'form': form, 'titel': f'Toegang van {lid.gebruiker}',
+                                              'annuleer_url': reverse('gebruikers')})
+
+
+@module_vereist('gebruikers', schrijven=True)
+@require_POST
+def gebruiker_verwijder(request, pk):
+    lid = get_object_or_404(Lidmaatschap.objects.select_related('gebruiker', 'rol'), pk=pk,
+                            organisatie=request.organisatie)
+    fout = _mag_beheren(request, lid) or (
+        'Er moet minstens één actieve eigenaar overblijven.' if _laatste_eigenaar(lid, actief=False) else None)
+    if fout:
+        messages.error(request, fout)
+    else:
+        lid.delete()
+        messages.success(request, f'{lid.gebruiker} heeft geen toegang meer tot {request.organisatie}. '
+                                  f'Het account zelf blijft bestaan.')
+    return redirect('gebruikers')
+
+
+@login_required
+def alle_gebruikers(request):
+    """Superadmin: alle accounts met hun organisaties."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    gebruikers = Gebruiker.objects.prefetch_related(
+        Prefetch('lidmaatschappen', queryset=Lidmaatschap.objects.select_related('organisatie', 'rol'))
+    ).order_by('username')
+    return render(request, 'accounts/alle_gebruikers.html', {'gebruikers': gebruikers})
+
+
+# ---------------------------------------------------------------- rollen
+
+@module_vereist('gebruikers', schrijven=True)
+def rol_bewerk(request, pk=None):
+    org = request.organisatie
+    rol = get_object_or_404(Rol, pk=pk, organisatie=org) if pk else Rol(organisatie=org)
+    if pk and not rol.valt_binnen(request.rol):
+        messages.error(request, 'Deze rol heeft meer rechten dan jij; enkel een eigenaar kan hem aanpassen.')
+        return redirect('gebruikers')
+    if not pk and request.GET.get('kopie'):
+        bron = get_object_or_404(Rol, pk=request.GET['kopie'], organisatie=org)
+        rol.rechten, rol.alleen_eigen_opdrachten = dict(bron.rechten), bron.alleen_eigen_opdrachten
+        rol.beschrijving = bron.beschrijving
+        if bron.is_eigenaar:
+            rol.rechten = {m: SCHRIJVEN for m in MODULES}
+    form = RolForm(request.POST or None, instance=rol, organisatie=org,
+                   initial={'naam': f'{bron.naam} (kopie)'} if not pk and request.GET.get('kopie') else None)
+    if request.method == 'POST' and form.is_valid():
+        nieuw = form.save(commit=False)
+        nieuw.organisatie = org
+        if not nieuw.valt_binnen(request.rol):
+            messages.error(request, 'Je kan een rol geen rechten geven die je zelf niet hebt.')
+        else:
+            nieuw.save()
+            messages.success(request, f'Rol "{nieuw}" opgeslagen.')
+            return redirect('gebruikers')
+    return render(request, 'accounts/rol_form.html', {'form': form, 'rol': rol})
+
+
+@module_vereist('gebruikers', schrijven=True)
+@require_POST
+def rol_verwijder(request, pk):
+    rol = get_object_or_404(Rol, pk=pk, organisatie=request.organisatie)
+    if rol.is_eigenaar:
+        messages.error(request, 'De eigenaarsrol kan niet verwijderd worden.')
+    elif not rol.valt_binnen(request.rol):
+        messages.error(request, 'Deze rol heeft meer rechten dan jij.')
+    elif rol.leden.exists():
+        messages.error(request, f'Rol "{rol}" wordt nog gebruikt door {rol.leden.count()} gebruiker(s). '
+                                f'Geef hen eerst een andere rol.')
+    else:
+        rol.delete()
+        messages.success(request, f'Rol "{rol}" verwijderd.')
+    return redirect('gebruikers')
+
+
+# ---------------------------------------------------------------- uitnodigingen
+
+def _mail_uitnodiging(request, u, link):
+    if not (u.email and settings.EMAIL_HOST):
+        return False
+    van = request.user.get_full_name() or request.user.username
+    try:
+        send_mail(
+            f'Uitnodiging voor {u.organisatie}',
+            f'Hallo{" " + u.naam if u.naam else ""},\n\n{van} nodigt je uit voor {u.organisatie} '
+            f'als {u.rol}.\n\nOpen deze link om je account aan te maken of je bestaande account toegang te '
+            f'geven:\n{link}\n\nDe link is geldig tot {timezone.localtime(u.verloopt_op):%d/%m/%Y %H:%M} en '
+            f'werkt één keer.\n',
+            None, [u.email])
+        return True
+    except Exception:  # noqa: BLE001 - mailfout mag het aanmaken niet tegenhouden
+        logger.exception('Uitnodiging mailen mislukt')
+        return False
+
+
+@module_vereist('gebruikers', schrijven=True)
+def uitnodiging_nieuw(request):
+    form = UitnodigingForm(request.POST or None, organisatie=request.organisatie, rol_van_aanmaker=request.rol)
+    if request.method == 'POST' and form.is_valid():
+        u = form.save(commit=False)
+        u.organisatie = request.organisatie
+        u.aangemaakt_door = request.user
+        u.verloopt_op = timezone.now() + timedelta(days=form.cleaned_data['geldig_dagen'])
+        u.save()
+        link = request.build_absolute_uri(reverse('uitnodiging', args=[u.token]))
+        request.session['nieuwe_uitnodiging'] = {'link': link, 'voor': u.naam or u.email or str(u.rol),
+                                                 'gemaild': _mail_uitnodiging(request, u, link)}
+        return redirect('gebruikers')
+    return render(request, 'core/form.html', {
+        'form': form, 'titel': 'Iemand uitnodigen', 'annuleer_url': reverse('gebruikers'),
+        'uitleg': f'Je krijgt een link die je doorstuurt (mail, WhatsApp, ...). Wie de link opent, maakt een '
+                  f'account aan of logt in met een bestaand account, en krijgt dan toegang tot '
+                  f'{request.organisatie} met de gekozen rol. De link werkt één keer.'})
+
+
+@module_vereist('gebruikers', schrijven=True)
+def uitnodiging_link(request, pk):
+    u = get_object_or_404(Uitnodiging, pk=pk, organisatie=request.organisatie)
+    if u.status == 'open':
+        request.session['nieuwe_uitnodiging'] = {
+            'link': request.build_absolute_uri(reverse('uitnodiging', args=[u.token])),
+            'voor': u.naam or u.email or str(u.rol), 'gemaild': False}
+    return redirect('gebruikers')
+
+
+@module_vereist('gebruikers', schrijven=True)
+@require_POST
+def uitnodiging_intrekken(request, pk):
+    u = get_object_or_404(Uitnodiging, pk=pk, organisatie=request.organisatie)
+    if u.status == 'open':
+        u.ingetrokken = True
+        u.save(update_fields=['ingetrokken'])
+        messages.success(request, 'Uitnodiging ingetrokken; de link werkt niet meer.')
+    return redirect('gebruikers')
+
+
+def _accepteer(request, u, gebruiker):
+    with transaction.atomic():
+        u = Uitnodiging.objects.select_for_update().get(pk=u.pk)
+        if not u.geldig:
+            return False
+        lid = Lidmaatschap.objects.filter(gebruiker=gebruiker, organisatie=u.organisatie).first()
+        if lid is None:
+            Lidmaatschap.objects.create(gebruiker=gebruiker, organisatie=u.organisatie, rol=u.rol)
+            messages.success(request, f'Welkom! Je hebt nu toegang tot {u.organisatie} als {u.rol}.')
+        elif not lid.actief:
+            lid.actief, lid.rol = True, u.rol
+            lid.save(update_fields=['actief', 'rol'])
+            messages.success(request, f'Je toegang tot {u.organisatie} is opnieuw actief ({u.rol}).')
+        else:
+            messages.info(request, f'Je had al toegang tot {u.organisatie} als {lid.rol}; dat blijft zo.')
+        u.gebruikt_door, u.gebruikt_op = gebruiker, timezone.now()
+        u.save(update_fields=['gebruikt_door', 'gebruikt_op'])
+    request.session['organisatie_id'] = u.organisatie_id
+    gebruiker.laatste_organisatie = u.organisatie
+    gebruiker.save(update_fields=['laatste_organisatie'])
+    return True
+
+
+def uitnodiging(request, token):
+    """Openbare pagina achter de uitnodigingslink."""
+    u = Uitnodiging.objects.select_related('organisatie', 'rol').filter(token=token).first()
+    if u is None or not u.geldig:
+        return render(request, 'accounts/uitnodiging.html', {'ongeldig': True, 'u': u}, status=404 if u is None else 410)
+    form = None
+    if request.user.is_authenticated:
+        if request.method == 'POST':
+            if not _accepteer(request, u, request.user):
+                return redirect('uitnodiging', token=token)
+            return redirect('dashboard')
+    else:
+        form = AanmeldForm(request.POST or None, initial={'email': u.email})
+        if request.method == 'POST' and form.is_valid():
+            with transaction.atomic():
+                gebruiker = form.save()
+                login(request, gebruiker, backend='django.contrib.auth.backends.ModelBackend')
+                if not _accepteer(request, u, gebruiker):
+                    raise PermissionDenied
+            return redirect('dashboard')
+    return render(request, 'accounts/uitnodiging.html', {'u': u, 'form': form})
 
 
 # ---------------------------------------------------------------- organisaties
@@ -100,6 +323,7 @@ def gebruiker_wijzig(request, pk):
 @module_vereist('organisaties')
 def organisaties(request):
     orgs = request.user.organisaties() if not request.user.is_superuser else Organisatie.objects.all()
+    orgs = orgs.annotate(n_leden=Count('lidmaatschappen', filter=Q(lidmaatschappen__actief=True)))
     return render(request, 'accounts/organisaties.html', {'organisaties': orgs})
 
 
@@ -108,7 +332,8 @@ def organisatie_nieuw(request):
     form = OrganisatieForm(request.POST or None, request.FILES or None)
     if request.method == 'POST' and form.is_valid():
         org = form.save()
-        Lidmaatschap.objects.get_or_create(gebruiker=request.user, organisatie=org, defaults={'rol': Rol.EIGENAAR})
+        Lidmaatschap.objects.get_or_create(gebruiker=request.user, organisatie=org,
+                                           defaults={'rol': Rol.eigenaar_van(org)})
         messages.success(request, f'Organisatie {org} aangemaakt. Je bent er eigenaar van.')
         return redirect('organisaties')
     return render(request, 'core/form.html', {'form': form, 'titel': 'Nieuwe organisatie',
@@ -118,7 +343,8 @@ def organisatie_nieuw(request):
 @module_vereist('organisaties', schrijven=True)
 def organisatie_wijzig(request, pk):
     org = get_object_or_404(Organisatie, pk=pk)
-    if request.user.rol_in(org) != Rol.EIGENAAR:
+    rol = request.user.rol_in(org)
+    if not (rol and rol.is_eigenaar):
         messages.error(request, 'Je bent geen eigenaar van deze organisatie.')
         return redirect('organisaties')
     form = OrganisatieForm(request.POST or None, request.FILES or None, instance=org)

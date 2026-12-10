@@ -14,7 +14,7 @@
     <dt>Functies</dt><dd>{% for f in m.functies.all %}<span class="badge text-bg-dark border me-1">{{ f }}</span>{% empty %}–{% endfor %}</dd>
     <dt>Telefoon</dt><dd><a href="tel:{{ m.telefoon }}">{{ m.telefoon|default:"–" }}</a></dd>
     <dt>E-mail</dt><dd><a href="mailto:{{ m.email }}">{{ m.email|default:"–" }}</a></dd>
-    <dt>Dagprijs (kost)</dt><dd>{{ m.dagprijs|euro }}</dd>
+    {% if rechten.prijzen %}<dt>Dagprijs (kost)</dt><dd>{{ m.dagprijs|euro }}</dd>{% endif %}
     {% if m.btw_nummer %}<dt>Btw-nr.</dt><dd>{{ m.btw_nummer }}</dd>{% endif %}
     {% if m.rijbewijs %}<dt>Rijbewijs</dt><dd>{{ m.rijbewijs }}</dd>{% endif %}
     <dt>Login</dt><dd>{{ m.gebruiker|default:"Geen" }}</dd>
@@ -25,12 +25,12 @@
     {% empty %}<li class="list-group-item text-muted">Geen geplande afwezigheden.</li>{% endfor %}</ul></div></div>
   <div class="col-lg-8">
     <div class="card mb-3"><div class="card-header"><i class="bi bi-calendar-event"></i> Komende inplanningen</div><div class="table-responsive"><table class="table table-hover">
-      <thead><tr><th>Wanneer</th><th>Opdracht</th><th>Functie</th><th>Bevestigd</th><th class="text-end">Kost</th></tr></thead>
+      <thead><tr><th>Wanneer</th><th>Opdracht</th><th>Functie</th><th>Bevestigd</th>{% if rechten.prijzen %}<th class="text-end">Kost</th>{% endif %}</tr></thead>
       <tbody>{% for t in komend %}<tr data-href="{{ t.opdracht.get_absolute_url }}"><td class="small text-nowrap">{{ t.start|date:"D d/m H:i" }}<br>→ {{ t.einde|date:"D d/m H:i" }}</td><td><a href="{{ t.opdracht.get_absolute_url }}">{{ t.opdracht }}</a></td><td>{{ t.functie|default:"–" }}</td>
-        <td>{% if t.bevestigd %}<i class="bi bi-check-circle-fill text-groen"></i>{% else %}<i class="bi bi-hourglass-split text-warning"></i>{% endif %}</td><td class="text-end">{{ t.kost|euro }}</td></tr>
+        <td>{% if t.bevestigd %}<i class="bi bi-check-circle-fill text-groen"></i>{% else %}<i class="bi bi-hourglass-split text-warning"></i>{% endif %}</td>{% if rechten.prijzen %}<td class="text-end">{{ t.kost|euro }}</td>{% endif %}</tr>
       {% empty %}<tr><td colspan="5" class="leeg">Niets ingepland.</td></tr>{% endfor %}</tbody></table></div></div>
     <div class="card"><div class="card-header"><i class="bi bi-clock-history"></i> Historiek</div><div class="table-responsive"><table class="table table-sm table-hover">
-      <tbody>{% for t in verleden %}<tr data-href="{{ t.opdracht.get_absolute_url }}"><td class="small">{{ t.start|date:"d/m/Y" }}</td><td>{{ t.opdracht }}</td><td>{{ t.functie|default:"" }}</td><td class="text-end">{{ t.kost|euro }}</td></tr>
+      <tbody>{% for t in verleden %}<tr data-href="{{ t.opdracht.get_absolute_url }}"><td class="small">{{ t.start|date:"d/m/Y" }}</td><td>{{ t.opdracht }}</td><td>{{ t.functie|default:"" }}</td>{% if rechten.prijzen %}<td class="text-end">{{ t.kost|euro }}</td>{% endif %}</tr>
       {% empty %}<tr><td class="leeg">Geen historiek.</td></tr>{% endfor %}</tbody></table></div></div>
   </div>
 </div>

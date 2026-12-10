@@ -26,14 +26,14 @@
     {% if rechten.dashboard %}
     <a href="{% url 'dashboard' %}" class="{% if p == '/' %}actief{% endif %}"><i class="bi bi-speedometer2"></i>Dashboard</a>
     {% endif %}
-    {% if rol == 'freelancer' %}
+    {% if alleen_eigen %}
     <a href="{% url 'planning:mijn' %}" class="{% if '/planning/mijn' in p %}actief{% endif %}"><i class="bi bi-person-badge"></i>Mijn planning</a>
     {% endif %}
     {% if rechten.planning %}
     <div class="sl-sectie">Planning</div>
     <a href="{% url 'planning:kalender' %}" class="{% if p == '/planning/' %}actief{% endif %}"><i class="bi bi-calendar3"></i>Kalender</a>
     <a href="{% url 'planning:lijst' %}" class="{% if '/planning/opdrachten' in p %}actief{% endif %}"><i class="bi bi-briefcase"></i>Opdrachten</a>
-    {% if rol != 'freelancer' %}<a href="{% url 'planning:inhuur' %}" class="{% if '/planning/inhuur' in p %}actief{% endif %}"><i class="bi bi-truck"></i>Externe inhuur</a>{% endif %}
+    {% if not alleen_eigen and rechten.magazijn %}<a href="{% url 'planning:inhuur' %}" class="{% if '/planning/inhuur' in p %}actief{% endif %}"><i class="bi bi-truck"></i>Externe inhuur</a>{% endif %}
     {% endif %}
     {% if rechten.offertes %}
     <a href="{% url 'offertes:lijst' %}" class="{% if '/offertes/' in p %}actief{% endif %}"><i class="bi bi-file-earmark-text"></i>Offertes</a>

@@ -11,8 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
-from accounts.models import Rol
-from accounts.rollen import mag
+from accounts.rollen import alleen_eigen, mag
 from core.mixins import OrgCreateView, OrgDeleteView, OrgListView, OrgUpdateView, module_vereist
 from core.utils import veilige_volgende, volgend_nummer
 from instellingen.models import Instellingen
@@ -28,7 +27,7 @@ STATUS_KLEUR = {'optie': '#d4a017', 'bevestigd': '#2fbf71', 'lopend': '#2b9fd6',
 
 def _opdrachten_voor(request):
     qs = Opdracht.objects.filter(organisatie=request.organisatie)
-    if request.rol == Rol.FREELANCER:
+    if alleen_eigen(request.rol):
         qs = qs.filter(toewijzingen__medewerker__gebruiker=request.user).distinct()
     return qs
 
@@ -89,7 +88,7 @@ class OpdrachtLijst(OrgListView):
 
     def get_queryset(self):
         qs = super().get_queryset().select_related('klant')
-        if self.request.rol == Rol.FREELANCER:
+        if alleen_eigen(self.request.rol):
             qs = qs.filter(toewijzingen__medewerker__gebruiker=self.request.user).distinct()
         g = self.request.GET
         if g.get('status'):
@@ -117,7 +116,7 @@ class OpdrachtLijst(OrgListView):
 @module_vereist('planning')
 def opdracht_detail(request, pk):
     o = get_object_or_404(_opdrachten_voor(request).select_related('klant', 'contactpersoon', 'projectleider'), pk=pk)
-    freelancer = request.rol == Rol.FREELANCER
+    freelancer = alleen_eigen(request.rol)
     materiaal = o.materiaal_status()
     tekort_ids = {r.pk: vrij for r, vrij in controleer_opdracht(o)}
     for x in materiaal:
@@ -144,7 +143,7 @@ def opdracht_detail(request, pk):
         'kan_schrijven': mag(request.rol, 'planning', True),
         'kan_bonnen': mag(request.rol, 'uitleverbonnen', True),
         'offerte': getattr(o, 'offerte', None) if not freelancer else None,
-        'toon_kost': mag(request.rol, 'personeel'),
+        'toon_kost': mag(request.rol, 'prijzen'),
     }
     return render(request, 'planning/detail.html', ctx)
 
@@ -343,7 +342,7 @@ def _mag_inhuur_wijzigen(rol):
 
 @module_vereist('planning')
 def inhuur_lijst(request):
-    if request.rol == Rol.FREELANCER:
+    if alleen_eigen(request.rol):
         raise PermissionDenied
     qs = Reservering.objects.filter(opdracht__organisatie=request.organisatie, aantal_extern__gt=0).select_related(
         'opdracht', 'opdracht__klant', 'artikel').order_by('opdracht__opbouw_start', 'artikel__naam')
@@ -360,7 +359,7 @@ def inhuur_lijst(request):
                                       else 'form-control form-control-sm'})
     return render(request, 'planning/inhuur.html', {
         'rijen': rijen, 'status': status, 'statussen': Reservering.InhuurStatus.choices,
-        'kan_wijzigen': _mag_inhuur_wijzigen(request.rol), 'toon_kost': mag(request.rol, 'inventaris_prijzen'),
+        'kan_wijzigen': _mag_inhuur_wijzigen(request.rol), 'toon_kost': mag(request.rol, 'prijzen'),
     })
 
 
@@ -374,7 +373,7 @@ def inhuur_wijzig(request, pk):
     form = InhuurForm(request.POST, instance=r, prefix=f'i{r.pk}')
     if form.is_valid():
         r = form.save(commit=False)
-        if not mag(request.rol, 'inventaris_prijzen'):
+        if not mag(request.rol, 'prijzen'):
             r.inhuur_kost = oude_kost
         r.save()
         messages.success(request, f'Inhuur bijgewerkt: {r.aantal_extern} × {r.artikel} ({r.get_inhuur_status_display()}).')
@@ -390,6 +389,8 @@ def crew_form(request, opdracht_pk, pk=None):
     o = get_object_or_404(Opdracht, pk=opdracht_pk, organisatie=request.organisatie)
     t = get_object_or_404(CrewToewijzing, pk=pk, opdracht=o) if pk else None
     form = CrewForm(request.POST or None, instance=t, organisatie=request.organisatie, opdracht=o)
+    if not mag(request.rol, 'prijzen', True):
+        form.fields.pop('dagprijs', None)
     if request.method == 'POST' and form.is_valid():
         t = form.save(commit=False)
         t.opdracht = o

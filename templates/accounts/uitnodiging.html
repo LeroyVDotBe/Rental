@@ -1,0 +1,49 @@
+{% load static %}<!DOCTYPE html>
+<html lang="nl-BE" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Uitnodiging · S&amp;L Rental Manager</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{% static 'css/app.css' %}" rel="stylesheet">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-kaart" style="max-width:520px">
+    <div class="text-center mb-4">
+      <div class="sl-logo mx-auto mb-3" style="width:56px;height:56px;font-size:1.3rem;border-radius:14px">S&amp;L</div>
+      <h1 class="h4 fw-bold mb-0">S&amp;L Rental Manager</h1>
+    </div>
+    <div class="card"><div class="card-body p-4">
+    {% if ongeldig %}
+      <h2 class="h5"><i class="bi bi-x-circle text-danger"></i> Deze uitnodiging is niet (meer) geldig</h2>
+      <p class="text-muted mb-3">{% if u.status == 'gebruikt' %}De link werd al gebruikt.{% elif u.status == 'verlopen' %}De link is verlopen.{% elif u.status == 'ingetrokken' %}De uitnodiging werd ingetrokken.{% else %}De link klopt niet.{% endif %} Vraag een nieuwe uitnodiging aan de persoon die je uitnodigde.</p>
+      <a href="{% url 'login' %}" class="btn btn-dark w-100">Naar aanmelden</a>
+    {% else %}
+      {% if messages %}{% for m in messages %}<div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} py-2 small">{{ m }}</div>{% endfor %}{% endif %}
+      <h2 class="h5 mb-1">Je bent uitgenodigd voor <span class="text-groen">{{ u.organisatie }}</span></h2>
+      <p class="text-muted small">Als {{ u.rol }}{% if u.aangemaakt_door %}, door {{ u.aangemaakt_door }}{% endif %}. Geldig tot {{ u.verloopt_op|date:"d/m/Y H:i" }}.</p>
+      {% if user.is_authenticated %}
+        <p>Je bent aangemeld als <b>{{ user.get_full_name|default:user.username }}</b>. Na aanvaarden kan je in het menu wisselen tussen je organisaties.</p>
+        <form method="post">{% csrf_token %}<button class="btn btn-primary btn-lg w-100"><i class="bi bi-check-lg"></i> Uitnodiging aanvaarden</button></form>
+        <form method="post" action="{% url 'logout' %}" class="mt-2">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-link btn-sm px-0">Niet jij? Afmelden en met een ander account verdergaan</button></form>
+      {% else %}
+        <div class="p-3 rounded border mb-4">
+          <div class="fw-semibold mb-1">Heb je al een account?</div>
+          <div class="small text-muted mb-2">Bijvoorbeeld omdat je al voor een andere organisatie werkt.</div>
+          <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn btn-outline-primary w-100"><i class="bi bi-box-arrow-in-right"></i> Aanmelden en aanvaarden</a>
+        </div>
+        <div class="fw-semibold mb-2">Nieuw account aanmaken</div>
+        <form method="post" novalidate>{% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{% for f in form.non_field_errors %}<div>{{ f }}</div>{% endfor %}</div>{% endif %}
+          <div class="row g-3">{% for veld in form %}{% include 'core/_veld.html' %}{% endfor %}</div>
+          <button class="btn btn-primary btn-lg w-100 mt-4">Account aanmaken en aanvaarden</button>
+        </form>
+      {% endif %}
+    {% endif %}
+    </div></div>
+  </div>
+</div>
+</body>
+</html>

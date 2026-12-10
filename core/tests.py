@@ -531,9 +531,9 @@ class InstellingenTest(Basis):
         self.login('beheerder', self.sl)
         self.assertEqual(self.client.get('/instellingen/').status_code, 403)
         # eigenaar zonder superadmin: geen tabblad systeem, geen back-up
-        from accounts.models import Lidmaatschap
+        from accounts.models import Lidmaatschap, Rol
         g = Gebruiker.objects.create_user('eigenaar2', password='x')
-        Lidmaatschap.objects.create(gebruiker=g, organisatie=self.sl, rol='eigenaar')
+        Lidmaatschap.objects.create(gebruiker=g, organisatie=self.sl, rol=Rol.standaard(self.sl, 'eigenaar'))
         self.login('eigenaar2', self.sl)
         r = self.client.get('/instellingen/?tab=systeem')
         self.assertEqual(r.status_code, 200)
@@ -701,3 +701,184 @@ class BonIndelingEnZoekTest(Basis):
         r = self.client.get(o.get_absolute_url())
         self.assertContains(r, '<optgroup label="Licht">')
         self.assertContains(r, 'data-zoek=')
+
+
+class RechtenTest(Basis):
+    """Rollen per organisatie, prijzen afschermen, geen rechten weggeven die je zelf niet hebt."""
+
+    def rol(self, code, org=None):
+        from accounts.models import Rol
+        return Rol.objects.get(organisatie=org or self.sl, code=code)
+
+    def test_elke_organisatie_eigen_standaardrollen(self):
+        from accounts.models import Rol
+        org = Organisatie.objects.create(naam='Derde bedrijf')
+        self.assertEqual(Rol.objects.filter(organisatie=org).count(), 5)
+        self.assertNotEqual(self.rol('freelancer').pk, self.rol('freelancer', self.af).pk)
+
+    def test_freelancer_ziet_andere_organisatie_niet(self):
+        self.login('freelancer', self.sl)
+        r = self.client.get('/', follow=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, 'Ambiance Fabriek')
+        self.assertEqual(self.client.post(f'/organisatie/{self.af.pk}/kies/').status_code, 404)
+        o_af = Opdracht.objects.filter(organisatie=self.af).first()
+        if o_af:
+            self.assertEqual(self.client.get(o_af.get_absolute_url()).status_code, 404)
+        # sessie vervalsen helpt niet: middleware valt terug op een toegestane organisatie
+        s = self.client.session
+        s['organisatie_id'] = self.af.pk
+        s.save()
+        self.client.get('/')
+        self.assertEqual(self.client.session['organisatie_id'], self.sl.pk)
+
+    def test_eigen_rol_aanmaken_en_toekennen(self):
+        from accounts.models import Lidmaatschap, Rol
+        self.login('eigenaar', self.sl)
+        data = {'naam': 'Magazijn + klanten', 'beschrijving': '', 'm_dashboard': 1, 'm_inventaris': 2,
+                'm_magazijn': 2, 'm_uitleverbonnen': 2, 'm_klanten': 1}
+        data.update({f'm_{m}': 0 for m in ('planning', 'beschikbaarheid', 'offertes', 'personeel', 'prijzen',
+                                            'gebruikers', 'instellingen', 'organisaties')})
+        r = self.client.post('/gebruikers/rollen/nieuw/', data)
+        self.assertEqual(r.status_code, 302)
+        rol = Rol.objects.get(organisatie=self.sl, naam='Magazijn + klanten')
+        self.assertEqual(rol.rechten['klanten'], 1)
+        lid = Lidmaatschap.objects.get(gebruiker__username='magazijn', organisatie=self.sl)
+        self.client.post(f'/gebruikers/{lid.pk}/', {'rol': rol.pk, 'actief': 'on'})
+        lid.refresh_from_db()
+        self.assertEqual(lid.rol, rol)
+        self.login('magazijn', self.sl)
+        self.assertEqual(self.client.get('/klanten/').status_code, 200)
+        self.assertEqual(self.client.get('/klanten/nieuw/').status_code, 403)
+        self.assertEqual(self.client.get('/planning/opdrachten/').status_code, 403)
+        # rol in gebruik: niet te verwijderen
+        self.login('eigenaar', self.sl)
+        self.client.post(f'/gebruikers/rollen/{rol.pk}/verwijderen/')
+        self.assertTrue(Rol.objects.filter(pk=rol.pk).exists())
+
+    def test_prijzen_verborgen_zonder_recht(self):
+        a = Artikel.objects.filter(organisatie=self.sl, soort='serie').first()
+        self.login('magazijn', self.sl)
+        r = self.client.get(a.get_absolute_url())
+        self.assertNotContains(r, 'Huur per dag')
+        self.assertNotContains(r, 'Aankoopwaarde')
+        self.assertNotContains(self.client.get('/magazijn/schade/nieuw/'), 'herstelkosten')
+        # zelfde gebruiker, rol mét prijzen
+        rol = self.rol('magazijn')
+        rol.rechten['prijzen'] = 1
+        rol.save()
+        self.assertContains(self.client.get(a.get_absolute_url()), 'Huur per dag')
+
+    def test_crewkost_verborgen_voor_planner_zonder_prijzen(self):
+        o = Opdracht.objects.get(organisatie=self.sl, titel='Brouwerijfeesten 2026')
+        rol = self.rol('medewerker')
+        rol.rechten['prijzen'] = 0
+        rol.save()
+        self.login('medewerker', self.sl)
+        r = self.client.get(o.get_absolute_url())
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, 'Totale crewkost')
+        self.assertNotContains(self.client.get(f'/planning/opdrachten/{o.pk}/crew/nieuw/'), 'name="dagprijs"')
+
+    def test_geen_rechten_weggeven_die_je_zelf_niet_hebt(self):
+        from accounts.models import Lidmaatschap, Rol
+        self.login('beheerder', self.sl)
+        data = {'naam': 'Stiekem', 'beschrijving': ''}
+        data.update({f'm_{m}': 2 for m in ('dashboard', 'planning', 'beschikbaarheid', 'inventaris', 'magazijn',
+                                            'uitleverbonnen', 'klanten', 'offertes', 'personeel', 'prijzen',
+                                            'gebruikers', 'instellingen', 'organisaties')})
+        data['m_dashboard'] = 1
+        self.client.post('/gebruikers/rollen/nieuw/', data)
+        self.assertFalse(Rol.objects.filter(organisatie=self.sl, naam='Stiekem').exists())
+        # eigenaarsrol niet toe te kennen, eigenaar niet aan te passen
+        lid = Lidmaatschap.objects.get(gebruiker__username='magazijn', organisatie=self.sl)
+        self.client.post(f'/gebruikers/{lid.pk}/', {'rol': self.rol('eigenaar').pk, 'actief': 'on'})
+        lid.refresh_from_db()
+        self.assertEqual(lid.rol.code, 'magazijn')
+        eig = Lidmaatschap.objects.get(gebruiker__username='eigenaar', organisatie=self.sl)
+        self.client.post(f'/gebruikers/{eig.pk}/verwijderen/')
+        self.assertTrue(Lidmaatschap.objects.filter(pk=eig.pk).exists())
+        # eigen rol niet te verhogen
+        rol = self.rol('beheerder')
+        data['naam'] = 'Beheerder'
+        self.client.post(f'/gebruikers/rollen/{rol.pk}/', data)
+        rol.refresh_from_db()
+        self.assertEqual(rol.rechten['instellingen'], 0)
+
+    def test_laatste_eigenaar_blijft(self):
+        from accounts.models import Lidmaatschap
+        g = Gebruiker.objects.create_user('eig2', password='x')
+        Lidmaatschap.objects.create(gebruiker=g, organisatie=self.af, rol=self.rol('eigenaar', self.af))
+        Lidmaatschap.objects.filter(gebruiker__username='eigenaar', organisatie=self.af).delete()
+        mieke = Lidmaatschap.objects.get(gebruiker__username='medewerker', organisatie=self.af)
+        mieke.rol = self.rol('eigenaar', self.af)
+        mieke.save()
+        self.login('eig2', self.af)
+        self.client.post(f'/gebruikers/{mieke.pk}/', {'rol': self.rol('beheerder', self.af).pk, 'actief': 'on'})
+        mieke.refresh_from_db()
+        self.assertEqual(mieke.rol.code, 'beheerder')  # eig2 blijft eigenaar: mag
+        self.login('medewerker', self.af)  # nu beheerder: mag eigenaar eig2 niet aanpassen
+        lid = Lidmaatschap.objects.get(gebruiker=g, organisatie=self.af)
+        self.client.post(f'/gebruikers/{lid.pk}/verwijderen/')
+        self.assertTrue(Lidmaatschap.objects.filter(pk=lid.pk).exists())
+
+
+class UitnodigingTest(Basis):
+    def nodig_uit(self, rol_code='freelancer', org=None):
+        from accounts.models import Rol, Uitnodiging
+        org = org or self.sl
+        self.login('beheerder' if org == self.sl else 'medewerker', org)
+        rol = Rol.objects.get(organisatie=org, code=rol_code)
+        r = self.client.post('/gebruikers/uitnodigen/', {'naam': 'Nieuwe', 'email': '', 'rol': rol.pk,
+                                                         'geldig_dagen': 7})
+        self.assertEqual(r.status_code, 302)
+        u = Uitnodiging.objects.filter(organisatie=org).latest('aangemaakt')
+        self.assertContains(self.client.get('/gebruikers/'), f'/uitnodiging/{u.token}/')
+        self.client.logout()
+        return u
+
+    def test_nieuw_account_via_uitnodiging(self):
+        from accounts.models import Lidmaatschap
+        u = self.nodig_uit()
+        url = f'/uitnodiging/{u.token}/'
+        self.assertContains(self.client.get(url), 'S&amp;L Productions')
+        r = self.client.post(url, {'username': 'nieuwe_fl', 'first_name': 'Nora', 'last_name': 'Nieuw',
+                                   'email': 'nora@example.com', 'password1': 'Zeer-Veilig-42!',
+                                   'password2': 'Zeer-Veilig-42!'})
+        self.assertEqual(r.status_code, 302)
+        lid = Lidmaatschap.objects.get(gebruiker__username='nieuwe_fl')
+        self.assertEqual((lid.organisatie, lid.rol.code), (self.sl, 'freelancer'))
+        # tweede keer: ongeldig
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 410)
+
+    def test_bestaande_gebruiker_tweede_organisatie(self):
+        from accounts.models import Lidmaatschap
+        u = self.nodig_uit('magazijn', org=self.af)
+        self.login('freelancer')
+        self.assertContains(self.client.get(f'/uitnodiging/{u.token}/'), 'Uitnodiging aanvaarden')
+        self.client.post(f'/uitnodiging/{u.token}/')
+        lid = Lidmaatschap.objects.get(gebruiker__username='freelancer', organisatie=self.af)
+        self.assertEqual(lid.rol.code, 'magazijn')
+        # rol in S&L blijft freelancer, in AF magazijn
+        self.assertEqual(Lidmaatschap.objects.get(gebruiker__username='freelancer', organisatie=self.sl).rol.code,
+                         'freelancer')
+
+    def test_ingetrokken_en_onbekend(self):
+        u = self.nodig_uit()
+        self.login('beheerder', self.sl)
+        self.client.post(f'/gebruikers/uitnodigingen/{u.pk}/intrekken/')
+        self.client.logout()
+        self.assertEqual(self.client.get(f'/uitnodiging/{u.token}/').status_code, 410)
+        self.assertEqual(self.client.get('/uitnodiging/bestaat-niet/').status_code, 404)
+
+    def test_beheerder_kan_geen_eigenaar_uitnodigen(self):
+        from accounts.models import Rol, Uitnodiging
+        self.login('beheerder', self.sl)
+        rol = Rol.objects.get(organisatie=self.sl, code='eigenaar')
+        self.client.post('/gebruikers/uitnodigen/', {'naam': 'x', 'rol': rol.pk, 'geldig_dagen': 7})
+        self.assertFalse(Uitnodiging.objects.exists())
+
+    def test_freelancer_kan_niet_uitnodigen(self):
+        self.login('freelancer', self.sl)
+        self.assertEqual(self.client.get('/gebruikers/uitnodigen/').status_code, 403)
