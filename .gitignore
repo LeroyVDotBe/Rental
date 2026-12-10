@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Django: lokale gegevens horen niet in Git
+db.sqlite3
+db.sqlite3-*
+media/
+staticfiles/
+secret_key
+
+# Geheimen
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

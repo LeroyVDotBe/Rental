@@ -1,0 +1,45 @@
+from django import forms
+
+from core.mixins import OrgFormMixin
+
+from .models import Instellingen
+
+GROEPEN = [
+    ('Weergave', 'palette', ['app_naam', 'accentkleur']),
+    ('Planning', 'calendar3', ['opbouw_uur', 'afbraak_uur', 'dubbele_boekingen']),
+    ('Offertes', 'file-earmark-text', ['offerte_geldigheid_dagen']),
+    ('Magazijn', 'house-gear', ['keuring_vervallen', 'bon_voorwaarden']),
+    ('Waarschuwingen op dashboard en magazijn', 'bell',
+     ['keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen', 'vertrek_dagen',
+      'uitlever_dagen']),
+]
+
+
+class InstellingenForm(OrgFormMixin, forms.ModelForm):
+    class Meta:
+        model = Instellingen
+        fields = [v for _, _, velden in GROEPEN for v in velden]
+        widgets = {
+            'accentkleur': forms.TextInput(attrs={'type': 'color'}),
+            'opbouw_uur': forms.TimeInput(attrs={'type': 'time'}, format='%H:%M'),
+            'afbraak_uur': forms.TimeInput(attrs={'type': 'time'}, format='%H:%M'),
+            'bon_voorwaarden': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['accentkleur'].widget.attrs['class'] = 'form-control form-control-color'
+        for naam in ('keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen',
+                     'vertrek_dagen', 'uitlever_dagen', 'offerte_geldigheid_dagen'):
+            self.fields[naam].widget.attrs.update({'min': 1, 'max': 365})
+
+    def clean(self):
+        d = super().clean()
+        for naam in ('keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen',
+                     'vertrek_dagen', 'uitlever_dagen', 'offerte_geldigheid_dagen'):
+            if d.get(naam) is not None and not 1 <= d[naam] <= 365:
+                self.add_error(naam, 'Kies een waarde tussen 1 en 365.')
+        return d
+
+    def groepen(self):
+        return [(titel, icoon, [self[v] for v in velden]) for titel, icoon, velden in GROEPEN]

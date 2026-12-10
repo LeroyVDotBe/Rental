@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block titel %}Organisaties{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <h1>Organisaties</h1>
+  <div class="acties"><a href="{% url 'organisatie_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nieuwe organisatie</a></div>
+</div>
+<p class="text-muted" style="max-width:760px">Elke organisatie heeft volledig gescheiden gegevens: eigen inventaris, klanten, personeel, opdrachten, offertes en uitleverbonnen. Gebruikers kunnen lid zijn van meerdere organisaties met een verschillende rol en wisselen via het menu bovenaan.</p>
+<div class="row g-3">
+{% for o in organisaties %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
+    <div class="d-flex justify-content-between align-items-start">
+      <div><h2 class="h5 mb-1">{{ o.naam }}</h2><div class="text-muted small">{{ o.ondernemingsnummer|default:"Geen ondernemingsnummer" }}</div></div>
+      {% if o == org %}<span class="badge text-bg-success">Actief</span>{% endif %}
+    </div>
+    <div class="small mt-3 text-muted">{% for r in o.adres_regels %}{{ r }}<br>{% endfor %}{{ o.email }}</div>
+    <div class="small mt-2">Nummering: {{ o.prefix_offerte }} · {{ o.prefix_opdracht }} · {{ o.prefix_bon }}</div>
+    <div class="mt-3"><a href="{% url 'organisatie_wijzig' o.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a></div>
+  </div></div></div>
+{% endfor %}
+</div>
+{% endblock %}

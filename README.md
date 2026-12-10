@@ -1,0 +1,83 @@
+# S&L Rental Manager
+
+Nederlandstalige verhuur- en planningsapplicatie (Django) voor licht, geluid, evenementen en materiaalverhuur.
+Facturatie en boekhouding gebeuren in **Octopus**; deze app is de masterdata voor materiaal, planning, klanten en magazijn.
+
+## Starten
+
+```powershell
+.\.venv\Scripts\pip install -r requirements.txt
+.\.venv\Scripts\python manage.py migrate
+.\.venv\Scripts\python manage.py demo_data          # organisaties + testgebruikers + demodata
+#   of: python manage.py demo_data --leeg            # enkel S&L Productions, Ambiance Fabriek en eigenaar
+.\.venv\Scripts\python manage.py runserver
+```
+
+Open http://127.0.0.1:8000 – logins na `demo_data`:
+
+| Gebruiker  | Wachtwoord | Rol (S&L Productions) |
+|------------|------------|------------------------|
+| eigenaar   | admin1234  | Eigenaar (beide organisaties, ook superuser) |
+| beheerder  | demo1234   | Beheerder |
+| medewerker | demo1234   | Medewerker (en beheerder in Ambiance Fabriek) |
+| magazijn   | demo1234   | Magazijnmedewerker |
+| freelancer | demo1234   | Freelancer |
+
+**Wijzig deze wachtwoorden** voor je de app echt gebruikt.
+
+Tests: `python manage.py test core`
+
+## Deployen met Docker / Dockhand
+
+De repo bevat een `Dockerfile` en `compose.yaml` (de standaardnaam die Dockhand verwacht).
+
+**In Dockhand:** Stacks → *From Git* → kies deze repository en branch `main`, compose-bestand `compose.yaml`.
+Vul bij de stack minstens deze variabelen in (alle opties staan in `.env.example`):
+
+| Variabele | Waarde |
+|-----------|--------|
+| `ADMIN_GEBRUIKER` / `ADMIN_WACHTWOORD` | Eerste superadmin (min. 10 tekens). Enkel gebruikt zolang er geen superadmin is. |
+| `POORT` | Poort op de server, standaard `8000`. |
+| `DJANGO_ALLOWED_HOSTS` | Je domeinnaam, bv. `rental.voorbeeld.be` (standaard `*`). |
+
+Achter een reverse proxy met HTTPS zet je daarbij `DJANGO_CSRF_TRUSTED_ORIGINS=https://rental.voorbeeld.be`,
+`DJANGO_ACHTER_PROXY=1` en `DJANGO_HTTPS=1`.
+
+Wat de container doet bij elke start (`docker/entrypoint.sh`):
+1. maakt een geheime sleutel aan op het volume (als `DJANGO_SECRET_KEY` leeg is);
+2. voert de databasemigraties uit, dus een nieuwe versie deployen is gewoon opnieuw builden;
+3. maakt bij een lege database de organisaties en de superadmin aan (`python manage.py opstart`).
+
+Alle gegevens (SQLite-database, geüploade logo's, geheime sleutel) staan in het volume **`rental-data`** (`/data`).
+Verwijder dat volume niet. Maak back-ups via *Instellingen → Systeem → Back-up downloaden*, of kopieer het volume.
+Healthcheck: `/gezond/`.
+
+Lokaal zonder Docker verandert er niets: zonder omgevingsvariabelen draait de app in ontwikkelmodus met `db.sqlite3`
+in de projectmap.
+
+## Modules
+
+| App | Inhoud |
+|-----|--------|
+| `accounts` | Gebruikers, organisaties, rollen (`accounts/rollen.py` = rechtenmatrix), organisatiewissel |
+| `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen |
+| `klanten` | Bedrijven/particulieren, contactpersonen, btw-regime, historiek |
+| `planning` | Opdrachten (crew of losse verhuur), kalender dag/week/maand, reserveringen met controle op dubbele boekingen, externe inhuur, crew |
+| `offertes` | Offertes met materiaal/verbruik/personeel/transport, kortingen, Belgische btw, PDF, omzetten naar opdracht |
+| `personeel` | Medewerkers & freelancers, functies & dagprijzen, afwezigheden, beschikbaarheidsraster |
+| `magazijn` | Uitleverbonnen (laden/aanvinken, scannen, handtekening, PDF, gedeeltelijke retour), retour scannen, schade, ontbrekend, onderhoud |
+| `instellingen` | Instellingenpagina per organisatie (bedrijfsgegevens, werking, huisstijl, CSV-export); tabblad Systeem met back-up en organisatiebeheer enkel voor de superadmin |
+| `core` | Dashboard, zoeken, generieke views/mixins, PDF/QR-hulpfuncties |
+
+## Belangrijke werking
+
+- **Gegevensscheiding**: elk record heeft een `organisatie`. Alle views filteren op de actieve organisatie
+  (`accounts/middleware.py`), keuzelijsten in formulieren worden automatisch beperkt (`core/mixins.py`).
+- **Dubbele boekingen**: `planning/beschikbaarheid.py` berekent het maximaal gelijktijdig gereserveerde aantal
+  in de periode opbouw → afbraak. Defect/ontbrekend en te laat teruggekomen materiaal telt mee.
+- **Scannen**: QR-labels bevatten een link `/scan/<code>/`. Handscanners en NFC/RFID-lezers die als toetsenbord
+  werken kan je in elk scanveld gebruiken; op smartphone/tablet kan de camera gebruikt worden.
+- **Octopus**: klantcode, artikelcode, offertenummer en factuurnummer kunnen bij de records ingevuld worden;
+  opdrachten hebben een facturatiestatus (te factureren / gefactureerd / niet factureren).
+
+Bootstrap, Bootstrap Icons, FullCalendar en de camerascanner worden via CDN geladen (internet nodig).

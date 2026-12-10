@@ -1,0 +1,13 @@
+<tr class="regel {% if f.DELETE.value %}regel-verwijderd{% endif %}" {% if f.instance.pk %}data-bestaand="1"{% endif %}>
+  <td>{{ f.id }}{{ f.volgorde }}{{ f.soort }}<span class="d-none">{{ f.DELETE }}</span>
+    {% for e in f.non_field_errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+  <td>{{ f.artikel }}{{ f.functie }}</td>
+  <td class="omschr">{{ f.omschrijving }}{% for e in f.omschrijving.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+  <td style="width:90px">{{ f.aantal }}</td>
+  <td style="width:80px">{{ f.dagen }}</td>
+  <td style="width:110px">{{ f.eenheidsprijs }}</td>
+  <td style="width:80px">{{ f.korting_pct }}</td>
+  <td style="width:100px">{{ f.btw_pct }}</td>
+  <td class="text-end regel-totaal text-nowrap fw-semibold">–</td>
+  <td><button type="button" class="btn btn-sm btn-dark regel-weg" title="Verwijderen"><i class="bi bi-x-lg"></i></button></td>
+</tr>

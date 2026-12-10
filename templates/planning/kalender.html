@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block titel %}Kalender{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Planning</h1>
+  <div class="acties">
+    <div class="form-check form-switch align-self-center me-2"><input class="form-check-input" type="checkbox" id="toonGeannuleerd"><label class="form-check-label small" for="toonGeannuleerd">Geannuleerd tonen</label></div>
+    {% if schrijfrechten.planning %}<a href="{% url 'planning:opdracht_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Opdracht</a>{% endif %}
+  </div></div>
+<div class="d-flex flex-wrap gap-3 small mb-2 text-muted">
+  <span><span class="badge" style="background:#d4a017">&nbsp;</span> Optie</span><span><span class="badge" style="background:#2fbf71">&nbsp;</span> Bevestigd</span>
+  <span><span class="badge" style="background:#2b9fd6">&nbsp;</span> Lopend</span><span><span class="badge" style="background:#6c757d">&nbsp;</span> Afgerond</span>
+  <span><span class="badge fc-opbouw" style="background:#2fbf71">&nbsp;&nbsp;</span> Opbouw / afbraak</span>
+</div>
+<div class="card"><div class="card-body p-2 p-md-3"><div id="kalender"></div></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/nl.global.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const mobiel = window.innerWidth < 768;
+  const geann = document.getElementById('toonGeannuleerd');
+  const cal = new FullCalendar.Calendar(document.getElementById('kalender'), {
+    locale: 'nl', firstDay: 1, height: 'auto', nowIndicator: true, dayMaxEvents: 4,
+    initialView: mobiel ? 'listWeek' : 'dayGridMonth',
+    headerToolbar: mobiel ? {left: 'prev,next', center: 'title', right: 'today'} :
+                            {left: 'prev,next today', center: 'title', right: 'timeGridDay,timeGridWeek,dayGridMonth,listMonth'},
+    footerToolbar: mobiel ? {center: 'timeGridDay,listWeek,dayGridMonth'} : false,
+    buttonText: {today: 'Vandaag', day: 'Dag', week: 'Week', month: 'Maand', list: 'Lijst'},
+    views: {listMonth: {buttonText: 'Lijst'}, listWeek: {buttonText: 'Lijst'}},
+    slotMinTime: '06:00:00', scrollTime: '07:00:00',
+    events: (info, ok, nok) => {
+      const p = new URLSearchParams({start: info.startStr, end: info.endStr});
+      if (geann.checked) p.set('geannuleerd', '1');
+      fetch('{% url "planning:kalender_json" %}?' + p).then(r => r.json()).then(ok).catch(nok);
+    },
+    eventDidMount: i => {
+      const p = i.event.extendedProps;
+      i.el.title = `${i.event.title}\n${p.status} · ${p.type}${p.locatie ? '\n' + p.locatie : ''}`;
+    },
+    {% if schrijfrechten.planning %}dateClick: i => { if (confirm('Nieuwe opdracht op ' + i.date.toLocaleDateString('nl-BE') + '?')) location = '{% url "planning:opdracht_nieuw" %}?datum=' + i.dateStr; },{% endif %}
+  });
+  cal.render();
+  geann.addEventListener('change', () => cal.refetchEvents());
+});
+</script>
+{% endblock %}

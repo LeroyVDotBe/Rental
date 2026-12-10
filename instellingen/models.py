@@ -1,0 +1,99 @@
+import re
+from datetime import time
+
+from django.core.exceptions import ValidationError
+from django.db import models
+
+STANDAARD_BON_VOORWAARDEN = (
+    'De ontvanger verklaart het materiaal in goede staat ontvangen te hebben en is er verantwoordelijk voor tot de '
+    'retour. Schade en ontbrekend materiaal kunnen aangerekend worden.'
+)
+
+
+def valideer_kleur(waarde):
+    if not re.fullmatch(r'#[0-9a-fA-F]{6}', waarde or ''):
+        raise ValidationError('Geef een kleur in als #RRGGBB, bv. #3ecf74.')
+
+
+class Instellingen(models.Model):
+    """Configureerbare werking per organisatie. Wordt automatisch aangemaakt (zie voor())."""
+
+    class Boeking(models.TextChoices):
+        BLOKKEREN = 'blokkeren', 'Blokkeren (aanbevolen)'
+        WAARSCHUWEN = 'waarschuwen', 'Enkel waarschuwen, toch toelaten'
+
+    class Keuring(models.TextChoices):
+        WAARSCHUWEN = 'waarschuwen', 'Waarschuwen'
+        BLOKKEREN = 'blokkeren', 'Blokkeren: toestel kan niet mee'
+
+    organisatie = models.OneToOneField('accounts.Organisatie', on_delete=models.CASCADE, related_name='instellingen')
+
+    # weergave
+    app_naam = models.CharField('Naam van de app', max_length=60, default='Rental Manager',
+                                help_text='Getoond in de zijbalk.')
+    accentkleur = models.CharField(max_length=7, default='#3ecf74', validators=[valideer_kleur],
+                                   help_text='Kleur van knoppen, links en accenten. Handig om organisaties uit elkaar '
+                                             'te houden.')
+
+    # planning
+    opbouw_uur = models.TimeField('Standaard start opbouw', default=time(8, 0),
+                                  help_text='Voorgesteld uur bij een nieuwe opdracht vanuit de kalender.')
+    afbraak_uur = models.TimeField('Standaard einde afbraak', default=time(23, 59))
+    dubbele_boekingen = models.CharField('Bij een tekort aan materiaal', max_length=12, choices=Boeking.choices,
+                                         default=Boeking.BLOKKEREN)
+
+    # offertes
+    offerte_geldigheid_dagen = models.PositiveIntegerField('Geldigheid offerte (dagen)', default=30)
+
+    # magazijn
+    keuring_vervallen = models.CharField('Toestel met vervallen keuring', max_length=12, choices=Keuring.choices,
+                                         default=Keuring.WAARSCHUWEN)
+    bon_voorwaarden = models.TextField('Tekst onderaan de uitleverbon', default=STANDAARD_BON_VOORWAARDEN, blank=True)
+
+    # waarschuwingen
+    keuring_waarschuwing_dagen = models.PositiveIntegerField('Keuring melden ... dagen op voorhand', default=30)
+    overboeking_horizon_dagen = models.PositiveIntegerField('Overboekingen controleren tot ... dagen vooruit',
+                                                            default=60)
+    crew_bevestiging_dagen = models.PositiveIntegerField('Onbevestigde crew melden ... dagen op voorhand', default=7)
+    vertrek_dagen = models.PositiveIntegerField('Magazijn: "te vertrekken" voor de komende ... dagen', default=2)
+    uitlever_dagen = models.PositiveIntegerField('Magazijn: "nog uit te leveren" standaard ... dagen vooruit',
+                                                 default=14)
+
+    gewijzigd = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'instellingen'
+        verbose_name_plural = 'instellingen'
+
+    def __str__(self):
+        return f'Instellingen {self.organisatie}'
+
+    @classmethod
+    def voor(cls, organisatie):
+        if organisatie is None:
+            return cls()
+        try:
+            return organisatie.instellingen
+        except cls.DoesNotExist:
+            inst, _ = cls.objects.get_or_create(organisatie=organisatie)
+            organisatie.instellingen = inst
+            return inst
+
+    @property
+    def blokkeer_tekort(self):
+        return self.dubbele_boekingen == self.Boeking.BLOKKEREN
+
+    @property
+    def accent(self):
+        """De accentkleur, of de standaardkleur als de ingevulde waarde (nog) ongeldig is."""
+        return self.accentkleur if re.fullmatch(r'#[0-9a-fA-F]{6}', self.accentkleur or '') else '#3ecf74'
+
+    @property
+    def accent_rgb(self):
+        k = self.accent.lstrip('#')
+        return ', '.join(str(int(k[i:i + 2], 16)) for i in (0, 2, 4))
+
+    @property
+    def accent_donker(self):
+        k = self.accent.lstrip('#')
+        return '#' + ''.join(f'{int(int(k[i:i + 2], 16) * .8):02x}' for i in (0, 2, 4))

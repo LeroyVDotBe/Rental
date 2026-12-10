@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block titel %}Beschikbaarheid{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Beschikbaarheid personeel</h1>
+  <div class="acties">
+    <a href="?start={{ vorige|date:'Y-m-d' }}" class="btn btn-dark"><i class="bi bi-chevron-left"></i></a>
+    <a href="?" class="btn btn-dark">Deze week</a>
+    <a href="?start={{ volgende|date:'Y-m-d' }}" class="btn btn-dark"><i class="bi bi-chevron-right"></i></a>
+    <a href="{% url 'personeel:afwezigheid_nieuw' %}" class="btn btn-primary"><i class="bi bi-calendar-x"></i> Afwezigheid ingeven</a>
+  </div></div>
+<div class="d-flex gap-3 small mb-2"><span><span class="badge text-bg-success">&nbsp;</span> Ingepland</span><span><span class="badge text-bg-secondary">&nbsp;</span> Afwezig</span><span><span class="badge text-bg-danger">&nbsp;</span> Conflict</span></div>
+<div class="card"><div class="table-responsive"><table class="table table-bordered raster mb-0">
+  <thead><tr><th>Medewerker</th>{% for d in dagen %}<th class="{% if d.weekday >= 5 %}weekend{% endif %} {% if d == vandaag %}vandaag{% endif %}">{{ d|date:"D" }}<br>{{ d|date:"d/m" }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for rij in rijen %}<tr><td>{% if alles %}<a href="{{ rij.m.get_absolute_url }}">{{ rij.m }}</a>{% else %}{{ rij.m }}{% endif %}<div class="small text-muted">{{ rij.m.get_type_display }}</div></td>
+    {% for c in rij.cellen %}<td class="{% if c.dag.weekday >= 5 %}weekend{% endif %} {% if c.dag == vandaag %}vandaag{% endif %}">
+      {% for a in c.afwezig %}<span class="blok {% if c.opdrachten %}conflict{% else %}afwezig{% endif %}" title="{{ a }}">{{ a.get_reden_display }}</span>{% endfor %}
+      {% for t in c.opdrachten %}<a href="{{ t.opdracht.get_absolute_url }}" class="blok {% if c.afwezig or c.opdrachten|length > 1 %}conflict{% else %}opdracht{% endif %}" title="{{ t.opdracht }}">{{ t.opdracht.titel }}</a>{% endfor %}
+    </td>{% endfor %}</tr>
+  {% empty %}<tr><td colspan="15" class="leeg">{% if alles %}Geen actieve medewerkers.{% else %}Je login is nog niet gekoppeld aan een medewerkersprofiel.{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Klanten{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Klanten</h1>
+  <div class="acties">{% if schrijfrechten.klanten %}<a href="{% url 'klanten:nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Klant</a>{% endif %}</div></div>
+<div class="card">
+  <div class="card-header"><form class="row g-2 align-items-center">
+    <div class="col-sm-5"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op naam, contactpersoon, gemeente, btw-nr."></div>
+    <div class="col-sm-3"><select name="type" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">Bedrijven &amp; particulieren</option>
+      <option value="bedrijf" {% if request.GET.type == 'bedrijf' %}selected{% endif %}>Bedrijven</option><option value="particulier" {% if request.GET.type == 'particulier' %}selected{% endif %}>Particulieren</option></select></div>
+    <div class="col-auto"><button class="btn btn-sm btn-dark"><i class="bi bi-search"></i></button></div></form></div>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Naam</th><th class="d-none d-md-table-cell">Gemeente</th><th class="d-none d-lg-table-cell">E-mail</th><th class="d-none d-lg-table-cell">Telefoon</th><th class="text-end">Opdrachten</th></tr></thead>
+    <tbody>{% for k in object_list %}
+      <tr data-href="{{ k.get_absolute_url }}"><td><a href="{{ k.get_absolute_url }}" class="fw-semibold">{{ k.naam }}</a>
+        <div class="small text-muted">{% if k.type == 'bedrijf' %}<i class="bi bi-building"></i>{% else %}<i class="bi bi-person"></i>{% endif %} {{ k.get_type_display }}{% if k.btw_nummer %} · {{ k.btw_nummer }}{% endif %}</div></td>
+        <td class="d-none d-md-table-cell">{{ k.gemeente }}</td><td class="d-none d-lg-table-cell small">{{ k.email }}</td><td class="d-none d-lg-table-cell small">{{ k.telefoon|default:k.gsm }}</td>
+        <td class="text-end">{{ k.n_opdrachten }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="leeg"><i class="bi bi-people"></i>Geen klanten gevonden.</td></tr>{% endfor %}</tbody></table></div>
+  {% include 'core/_paginering.html' %}
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% load sl %}{% if is_paginated %}
+<div class="card-body py-2 d-flex justify-content-between align-items-center small">
+  <span class="text-muted">{{ page_obj.start_index }}–{{ page_obj.end_index }} van {{ paginator.count }}</span>
+  <div class="btn-group">
+    {% if page_obj.has_previous %}<a class="btn btn-sm btn-dark" href="{% url_met page=page_obj.previous_page_number %}">‹ Vorige</a>{% endif %}
+    {% if page_obj.has_next %}<a class="btn btn-sm btn-dark" href="{% url_met page=page_obj.next_page_number %}">Volgende ›</a>{% endif %}
+  </div>
+</div>
+{% endif %}

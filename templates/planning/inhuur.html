@@ -1,0 +1,36 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Externe inhuur{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><h1>Externe inhuur</h1>
+    <div class="small text-muted mt-1">Materiaal dat niet uit eigen voorraad kan en bij een andere verhuurder ingehuurd moet worden. Je zet iets op deze lijst door bij een reservering "Tekort extern inhuren" aan te vinken.</div></div>
+</div>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="?status=open" class="btn btn-sm {% if status == 'open' %}btn-primary{% else %}btn-dark{% endif %}">Openstaand</a>
+  {% for k, v in statussen %}<a href="?status={{ k }}" class="btn btn-sm {% if status == k %}btn-primary{% else %}btn-dark{% endif %}">{{ v }}</a>{% endfor %}
+  <a href="?status=" class="btn btn-sm {% if not status %}btn-primary{% else %}btn-dark{% endif %}">Alles</a>
+</div>
+<div class="card"><div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Opdracht</th><th>Artikel</th><th class="text-end">Extern</th><th>Status</th><th>Leverancier</th><th>Referentie</th>{% if toon_kost %}<th>Kost</th>{% endif %}<th></th></tr></thead>
+  <tbody>
+  {% for r in rijen %}
+    <tr>
+      <td><a href="{{ r.opdracht.get_absolute_url }}#materiaal" class="fw-semibold">{{ r.opdracht.titel }}</a>
+        <div class="small text-muted">{{ r.opdracht.nummer }} · {{ r.opdracht.klant }}<br>{{ r.opdracht.opbouw_start|date:"D d/m H:i" }} → {{ r.opdracht.afbraak_einde|date:"D d/m H:i" }}</div></td>
+      <td>{{ r.artikel }}<div class="small text-muted">totaal nodig {{ r.aantal }}, eigen {{ r.aantal_eigen }}</div></td>
+      <td class="text-end fw-semibold">{{ r.aantal_extern }}</td>
+      {% if kan_wijzigen %}
+      <td style="min-width:170px">{{ r.c_form.inhuur_status }}</td>
+      <td style="min-width:150px">{{ r.c_form.inhuur_leverancier }}</td>
+      <td style="min-width:120px">{{ r.c_form.inhuur_referentie }}</td>
+      {% if toon_kost %}<td style="min-width:110px">{{ r.c_form.inhuur_kost }}</td>{% endif %}
+      <td><form method="post" action="{% url 'planning:inhuur_wijzig' r.pk %}" id="inh{{ r.pk }}">{% csrf_token %}<input type="hidden" name="volgende" value="{{ request.get_full_path }}">
+        <button class="btn btn-sm btn-primary" title="Opslaan"><i class="bi bi-check-lg"></i></button></form></td>
+      {% else %}
+      <td>{% status_badge r 'inhuur_status' %}</td><td>{{ r.inhuur_leverancier|default:"–" }}</td><td>{{ r.inhuur_referentie|default:"–" }}</td>
+      {% if toon_kost %}<td>{{ r.inhuur_kost|euro }}</td>{% endif %}<td></td>
+      {% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="8" class="leeg"><i class="bi bi-truck"></i>Niets extern in te huren.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

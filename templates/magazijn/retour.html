@@ -1,0 +1,71 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Retour {{ bon.nummer }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><div><div class="kruimel"><a href="{{ bon.get_absolute_url }}">{{ bon.nummer }}</a> / {{ bon.opdracht }}</div><h1>Retour registreren</h1></div></div>
+<div class="card mb-3" style="max-width:640px"><div class="card-body">
+  <label class="form-label">Scan teruggekomen toestellen (markeert ze als <em>OK terug</em>)</label>
+  <div class="input-group"><input class="form-control scan-input" id="retourscan" autofocus autocomplete="off" placeholder="Scan QR / serienummer / tag…">
+    <button class="btn btn-dark" type="button" id="camknop"><i class="bi bi-camera"></i></button></div>
+  <div id="scanmelding" class="small mt-2"></div>
+  <div id="camera-scanner" class="mt-2 d-none"></div>
+</div></div>
+<form method="post">{% csrf_token %}
+<div class="card"><div class="table-responsive"><table class="table">
+  <thead><tr><th>Materiaal</th><th class="text-end">Buiten</th><th>Retour</th><th>Opmerking</th></tr></thead>
+  <tbody>
+  {% for r in regels %}
+    {% if r.is_verbruik %}
+    <tr><td>{{ r.artikel }} <span class="badge text-bg-dark border">verbruik</span><div class="small text-muted">{{ r.aantal|getal }} {{ r.artikel.eenheid }} meegegeven, {{ r.aantal_retour|getal }} al terug</div></td><td class="text-end">–</td>
+      <td><div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text">Ongebruikt terug</span><input type="number" step="any" min="0" class="form-control" name="r{{ r.pk }}_retour"></div></td><td></td></tr>
+    {% elif r.buiten > 0 %}
+    <tr data-codes="{{ r.toestel.code|lower }} {{ r.toestel.serienummer|lower }} {{ r.toestel.rfid_tag|lower }}" {% if r.toestel %}class="toestel-rij"{% endif %}>
+      <td>{{ r.artikel }}{% if r.extern %} <span class="badge text-bg-info">extern</span>{% endif %}{% if r.toestel %}<div class="small text-muted">S/N {{ r.toestel.serienummer|default:r.toestel.code }}</div>{% endif %}</td>
+      <td class="text-end">{{ r.buiten|getal }}</td>
+      <td>{% if r.toestel %}
+        <div class="btn-group btn-group-sm" role="group">
+          <input type="radio" class="btn-check" name="r{{ r.pk }}_keuze" id="r{{ r.pk }}_n" value="" checked><label class="btn btn-outline-secondary" for="r{{ r.pk }}_n">Nog buiten</label>
+          <input type="radio" class="btn-check" name="r{{ r.pk }}_keuze" id="r{{ r.pk }}_ok" value="ok"><label class="btn btn-outline-success" for="r{{ r.pk }}_ok">OK terug</label>
+          <input type="radio" class="btn-check" name="r{{ r.pk }}_keuze" id="r{{ r.pk }}_s" value="schade"><label class="btn btn-outline-warning" for="r{{ r.pk }}_s">Beschadigd</label>
+          <input type="radio" class="btn-check" name="r{{ r.pk }}_keuze" id="r{{ r.pk }}_o" value="ontbrekend"><label class="btn btn-outline-danger" for="r{{ r.pk }}_o">Ontbreekt</label>
+        </div>
+      {% else %}
+        <div class="d-flex flex-wrap gap-1">
+          <div class="input-group input-group-sm" style="width:150px"><span class="input-group-text">Terug</span><input type="number" step="1" min="0" max="{{ r.buiten|stringformat:'s' }}" class="form-control" name="r{{ r.pk }}_retour"><button type="button" class="btn btn-dark" onclick="this.previousElementSibling.value='{{ r.buiten|stringformat:'s' }}'" title="Alles">all</button></div>
+          <div class="input-group input-group-sm" style="width:135px"><span class="input-group-text">waarvan schade</span><input type="number" step="1" min="0" class="form-control" name="r{{ r.pk }}_schade"></div>
+          <div class="input-group input-group-sm" style="width:120px"><span class="input-group-text">ontbreekt</span><input type="number" step="1" min="0" class="form-control" name="r{{ r.pk }}_ontbrekend"></div>
+        </div>
+      {% endif %}</td>
+      <td><input class="form-control form-control-sm" name="r{{ r.pk }}_opm" placeholder="Bv. omschrijving schade"></td>
+    </tr>
+    {% endif %}
+  {% endfor %}
+  </tbody></table></div></div>
+<div class="d-flex flex-wrap gap-2 mt-3">
+  <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Retour verwerken</button>
+  <button type="button" class="btn btn-dark" id="alles-ok">Alles OK terug</button>
+  <a href="{{ bon.get_absolute_url }}" class="btn btn-dark">Annuleren</a>
+</div>
+<p class="small text-muted mt-2">Gedeeltelijke retouren zijn mogelijk: wat je nu niet aanduidt blijft als <em>buiten</em> geregistreerd. Beschadigd materiaal maakt automatisch een schademelding aan, ontbrekend materiaal een registratie bij "Ontbrekend".</p>
+</form>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(() => {
+  const inp = document.getElementById('retourscan'), meld = document.getElementById('scanmelding');
+  function verwerk() {
+    const code = inp.value.trim().toLowerCase(); inp.value = ''; if (!code) return;
+    const rij = [...document.querySelectorAll('tr.toestel-rij')].find(r => r.dataset.codes.split(' ').includes(code));
+    if (!rij) { meld.innerHTML = `<span class="text-danger">Code "${code}" staat niet (meer) buiten op deze bon.</span>`; return; }
+    rij.querySelector('input[value="ok"]').checked = true; rij.classList.add('table-success');
+    meld.innerHTML = `<span class="text-groen"><i class="bi bi-check-lg"></i> ${rij.cells[0].innerText.replace('\n', ' – ')}</span>`;
+  }
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); verwerk(); } });
+  document.getElementById('camknop').addEventListener('click', () => SLScanner.start(inp, document.getElementById('camera-scanner'), verwerk));
+  document.getElementById('alles-ok').addEventListener('click', () => {
+    document.querySelectorAll('input[value="ok"]').forEach(i => i.checked = true);
+    document.querySelectorAll('input[name$="_retour"]').forEach(i => { const b = i.nextElementSibling; if (b && b.tagName === 'BUTTON') b.click(); });
+  });
+})();
+</script>
+{% endblock %}

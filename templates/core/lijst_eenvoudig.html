@@ -1,0 +1,25 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}{{ titel }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <h1>{{ titel }}</h1>
+  <div class="acties">{% if schrijfrechten.inventaris or schrijfrechten.personeel %}<a href="{% url nieuw_url %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nieuw</a>{% endif %}</div>
+</div>
+<div class="card" style="max-width: 900px">
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead><tr>{% for k in kolommen %}<th>{{ k.0 }}</th>{% endfor %}<th></th></tr></thead>
+      <tbody>
+      {% for o in object_list %}
+        <tr>
+          {% for k in kolommen %}<td>{% if forloop.first %}<a href="{% url wijzig_url o.pk %}">{{ o|kolom:k.1 }}</a>{% else %}{{ o|kolom:k.1 }}{% endif %}</td>{% endfor %}
+          <td class="text-end"><a href="{% url verwijder_url o.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-trash3"></i></a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" class="leeg">Nog niets toegevoegd.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

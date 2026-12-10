@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><title>QR-labels</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 10mm; color: #000; }
+  .knop { margin-bottom: 8mm; } .knop button { padding: 8px 16px; font-size: 14px; }
+  .labels { display: grid; grid-template-columns: repeat(auto-fill, 62mm); gap: 4mm; }
+  .label { border: 1px dashed #aaa; width: 62mm; height: 29mm; display: flex; align-items: center; gap: 2mm; padding: 1.5mm; box-sizing: border-box; page-break-inside: avoid; }
+  .label svg { width: 25mm; height: 25mm; flex-shrink: 0; }
+  .naam { font-weight: bold; font-size: 9pt; line-height: 1.15; }
+  .sn { font-size: 8pt; margin-top: 1mm; } .code { font-family: monospace; font-size: 8pt; margin-top: 1mm; }
+  .merk { font-size: 6pt; color: #555; margin-top: 1mm; }
+  @media print { .knop { display: none; } .label { border-color: transparent; } body { margin: 5mm; } }
+</style></head><body>
+<div class="knop"><button onclick="window.print()">Afdrukken</button> {{ labels|length }} label(s) – formaat 62 × 29 mm (Brother/Dymo)</div>
+<div class="labels">
+{% for l in labels %}<div class="label">{{ l.svg|safe }}<div><div class="naam">{{ l.naam }}</div>{% if l.sn %}<div class="sn">S/N {{ l.sn }}</div>{% endif %}<div class="code">{{ l.code }}</div><div class="merk">{{ org }}</div></div></div>{% endfor %}
+</div></body></html>

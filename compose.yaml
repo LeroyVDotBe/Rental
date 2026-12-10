@@ -1,0 +1,29 @@
+# S&L Rental Manager – Docker Compose (geschikt voor Dockhand "Stack from Git")
+#
+# Variabelen stel je in bij de stack in Dockhand (of in een .env-bestand naast dit bestand).
+# Zie .env.example voor alle opties. Minimaal voor de eerste start: ADMIN_GEBRUIKER en ADMIN_WACHTWOORD.
+services:
+  rental:
+    build: .
+    image: sl-rental-manager:latest
+    restart: unless-stopped
+    ports:
+      - "${POORT:-8000}:8000"
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+      DJANGO_ACHTER_PROXY: ${DJANGO_ACHTER_PROXY:-0}
+      DJANGO_HTTPS: ${DJANGO_HTTPS:-0}
+      ADMIN_GEBRUIKER: ${ADMIN_GEBRUIKER:-}
+      ADMIN_WACHTWOORD: ${ADMIN_WACHTWOORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ORGANISATIES: "${ORGANISATIES:-S&L Productions,Ambiance Fabriek}"
+      DEMO_DATA: ${DEMO_DATA:-0}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      TZ: Europe/Brussels
+    volumes:
+      - rental-data:/data
+
+volumes:
+  rental-data:

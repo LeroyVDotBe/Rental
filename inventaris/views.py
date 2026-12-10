@@ -1,0 +1,360 @@
+from datetime import timedelta
+
+from django.contrib import messages
+from django.db import transaction
+from django.db.models import Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
+
+from accounts.rollen import mag
+from core.mixins import (OrgCreateView, OrgDeleteView, OrgListView, OrgUpdateView, module_vereist)
+from core.utils import qr_svg
+
+from .forms import ArtikelForm, CategorieForm, LocatieForm, ToestelForm, ToestellenBulkForm, VoorraadForm
+from .models import Artikel, Categorie, Locatie, Toestel, Voorraadmutatie, zoek_code
+
+
+def _prijzen(request, schrijven=False):
+    return mag(request.rol, 'inventaris_prijzen', schrijven)
+
+
+# ---------------------------------------------------------------- artikelen
+
+class ArtikelLijst(OrgListView):
+    module = 'inventaris'
+    model = Artikel
+    template_name = 'inventaris/artikel_lijst.html'
+    search_fields = ('naam', 'merk', 'model', 'code', 'toestellen__serienummer')
+    paginate_by = 100
+
+    def get_queryset(self):
+        qs = super().get_queryset().select_related('categorie', 'locatie').distinct()
+        cat = self.request.GET.get('categorie')
+        soort = self.request.GET.get('soort')
+        if cat:
+            qs = qs.filter(categorie_id=cat)
+        if soort:
+            qs = qs.filter(soort=soort)
+        if not self.request.GET.get('inactief'):
+            qs = qs.filter(actief=True)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['categorieen'] = Categorie.objects.filter(organisatie=self.request.organisatie)
+        ctx['soorten'] = Artikel.Soort.choices
+        ctx['toon_prijzen'] = _prijzen(self.request)
+        for a in ctx['object_list']:
+            a.c_totaal = a.totaal_in_bezit()
+            a.c_inzetbaar = a.inzetbaar_aantal()
+            a.c_buiten = a.aantal_buiten()
+        return ctx
+
+
+@module_vereist('inventaris')
+def artikel_detail(request, pk):
+    a = get_object_or_404(Artikel.objects.select_related('categorie', 'locatie'), pk=pk,
+                          organisatie=request.organisatie)
+    from planning.models import Reservering
+    nu = timezone.now()
+    reserveringen = Reservering.objects.filter(
+        artikel=a, opdracht__afbraak_einde__gte=nu, opdracht__status__in=['optie', 'bevestigd', 'lopend']
+    ).select_related('opdracht', 'opdracht__klant').order_by('opdracht__opbouw_start')
+    from magazijn.models import BonRegel
+    buiten = [r for r in BonRegel.objects.filter(artikel=a, bon__status__in=['uitgegeven', 'deels_retour'])
+              .select_related('bon', 'bon__opdracht', 'toestel') if r.buiten > 0]
+    ctx = {
+        'artikel': a,
+        'toestellen': a.toestellen.select_related('locatie'),
+        'reserveringen': reserveringen,
+        'buiten': buiten,
+        'schade': a.schademeldingen.select_related('toestel')[:20],
+        'onderhoud': a.onderhouden.select_related('toestel')[:20],
+        'mutaties': a.mutaties.select_related('gebruiker')[:20],
+        'totaal': a.totaal_in_bezit(),
+        'inzetbaar': a.inzetbaar_aantal(),
+        'toon_prijzen': _prijzen(request),
+        'scan_url': request.build_absolute_uri(reverse('scan', args=[a.code])),
+    }
+    return render(request, 'inventaris/artikel_detail.html', ctx)
+
+
+class ArtikelNieuw(OrgCreateView):
+    module = 'inventaris'
+    model = Artikel
+    form_class = ArtikelForm
+    titel = 'Nieuw artikel'
+
+    def get_form_kwargs(self):
+        kw = super().get_form_kwargs()
+        kw['prijzen'] = _prijzen(self.request, True)
+        return kw
+
+    def get_initial(self):
+        init = super().get_initial()
+        if self.request.GET.get('categorie'):
+            init['categorie'] = self.request.GET['categorie']
+        return init
+
+    def form_valid(self, form):
+        resp = super().form_valid(form)
+        if self.object.is_verbruik and self.object.voorraad:
+            Voorraadmutatie.objects.create(organisatie=self.request.organisatie, artikel=self.object,
+                                           hoeveelheid=self.object.voorraad, reden='Beginvoorraad',
+                                           gebruiker=self.request.user)
+        return resp
+
+
+class ArtikelWijzig(OrgUpdateView):
+    module = 'inventaris'
+    model = Artikel
+    form_class = ArtikelForm
+
+    def get_titel(self):
+        return f'Artikel wijzigen: {self.object}'
+
+    def get_form_kwargs(self):
+        kw = super().get_form_kwargs()
+        kw['prijzen'] = _prijzen(self.request, True)
+        return kw
+
+
+class ArtikelVerwijder(OrgDeleteView):
+    module = 'inventaris'
+    model = Artikel
+    success_url = reverse_lazy('inventaris:artikelen')
+
+
+@module_vereist('inventaris', schrijven=True)
+def voorraad_aanpassen(request, pk):
+    a = get_object_or_404(Artikel, pk=pk, organisatie=request.organisatie, soort=Artikel.Soort.VERBRUIK)
+    form = VoorraadForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        h = form.cleaned_data['hoeveelheid']
+        with transaction.atomic():
+            a.voorraad += h
+            a.save(update_fields=['voorraad'])
+            Voorraadmutatie.objects.create(organisatie=request.organisatie, artikel=a, hoeveelheid=h,
+                                           reden=form.cleaned_data['reden'], gebruiker=request.user)
+        messages.success(request, f'Voorraad van {a} is nu {a.voorraad} {a.eenheid}.')
+        return redirect(a)
+    return render(request, 'core/form.html', {'form': form, 'titel': f'Voorraad aanpassen: {a}',
+                                              'annuleer_url': a.get_absolute_url()})
+
+
+# ---------------------------------------------------------------- toestellen
+
+@module_vereist('inventaris')
+def toestel_detail(request, pk):
+    t = get_object_or_404(Toestel.objects.select_related('artikel', 'locatie'), pk=pk,
+                          organisatie=request.organisatie)
+    ctx = {
+        'toestel': t,
+        'historiek': t.bonregels.select_related('bon', 'bon__opdracht', 'bon__opdracht__klant')
+                     .order_by('-bon__datum_uit')[:30],
+        'schade': t.schademeldingen.all(),
+        'onderhoud': t.onderhouden.all(),
+        'scan_url': request.build_absolute_uri(reverse('scan', args=[t.code])),
+        'toon_prijzen': _prijzen(request),
+    }
+    return render(request, 'inventaris/toestel_detail.html', ctx)
+
+
+@module_vereist('inventaris', schrijven=True)
+def toestel_nieuw(request, artikel_pk):
+    a = get_object_or_404(Artikel, pk=artikel_pk, organisatie=request.organisatie, soort=Artikel.Soort.SERIE)
+    form = ToestelForm(request.POST or None, organisatie=request.organisatie, prijzen=_prijzen(request, True),
+                       initial={'locatie': a.locatie_id})
+    if request.method == 'POST' and form.is_valid():
+        t = form.save(commit=False)
+        t.organisatie = request.organisatie
+        t.artikel = a
+        t.save()
+        messages.success(request, f'Toestel {t} toegevoegd.')
+        if 'nog_een' in request.POST:
+            return redirect('inventaris:toestel_nieuw', artikel_pk=a.pk)
+        return redirect(a)
+    return render(request, 'core/form.html', {'form': form, 'titel': f'Nieuw toestel: {a}', 'nog_een': True,
+                                              'annuleer_url': a.get_absolute_url()})
+
+
+@module_vereist('inventaris', schrijven=True)
+def toestellen_bulk(request, artikel_pk):
+    a = get_object_or_404(Artikel, pk=artikel_pk, organisatie=request.organisatie, soort=Artikel.Soort.SERIE)
+    form = ToestellenBulkForm(request.POST or None, organisatie=request.organisatie,
+                              initial={'locatie': a.locatie_id})
+    if request.method == 'POST' and form.is_valid():
+        d = form.cleaned_data
+        sns = [s.strip() for s in d['serienummers'].splitlines() if s.strip()]
+        bestaand = set(Toestel.objects.filter(organisatie=request.organisatie, serienummer__in=sns)
+                       .values_list('serienummer', flat=True))
+        nieuw = 0
+        with transaction.atomic():
+            for sn in sns:
+                if sn in bestaand:
+                    continue
+                Toestel.objects.create(organisatie=request.organisatie, artikel=a, serienummer=sn,
+                                       locatie=d['locatie'], aankoopdatum=d['aankoopdatum'])
+                bestaand.add(sn)
+                nieuw += 1
+            for _ in range(d.get('aantal_zonder_sn') or 0):
+                Toestel.objects.create(organisatie=request.organisatie, artikel=a, locatie=d['locatie'],
+                                       aankoopdatum=d['aankoopdatum'])
+                nieuw += 1
+        messages.success(request, f'{nieuw} toestel(len) toegevoegd aan {a}.')
+        return redirect(a)
+    return render(request, 'core/form.html', {'form': form, 'titel': f'Meerdere toestellen toevoegen: {a}',
+                                              'annuleer_url': a.get_absolute_url()})
+
+
+class ToestelWijzig(OrgUpdateView):
+    module = 'inventaris'
+    model = Toestel
+    form_class = ToestelForm
+
+    def get_titel(self):
+        return f'Toestel wijzigen: {self.object}'
+
+    def get_form_kwargs(self):
+        kw = super().get_form_kwargs()
+        kw['prijzen'] = _prijzen(self.request, True)
+        return kw
+
+
+class ToestelVerwijder(OrgDeleteView):
+    module = 'inventaris'
+    model = Toestel
+
+    def get_success_url(self):
+        return self.object.artikel.get_absolute_url()
+
+
+# ---------------------------------------------------------------- QR / scannen
+
+@module_vereist('inventaris')
+def qr(request, code):
+    url = request.build_absolute_uri(reverse('scan', args=[code]))
+    return HttpResponse(qr_svg(url), content_type='image/svg+xml')
+
+
+@module_vereist('inventaris')
+def labels(request, artikel_pk=None):
+    if artikel_pk:
+        a = get_object_or_404(Artikel, pk=artikel_pk, organisatie=request.organisatie)
+        items = [(t.artikel.naam, t.serienummer, t.code) for t in a.toestellen.exclude(
+            status__in=['afgeschreven', 'verloren'])] if a.is_serie else [(a.naam, '', a.code)]
+    else:
+        ids = request.GET.getlist('a')
+        items = []
+        for a in Artikel.objects.filter(organisatie=request.organisatie, pk__in=ids):
+            if a.is_serie:
+                items += [(a.naam, t.serienummer, t.code) for t in a.toestellen.all()]
+            else:
+                items.append((a.naam, '', a.code))
+    labels_ = [{'naam': n, 'sn': sn, 'code': c,
+                'svg': qr_svg(request.build_absolute_uri(reverse('scan', args=[c])), schaal=4)} for n, sn, c in items]
+    return render(request, 'inventaris/labels.html', {'labels': labels_})
+
+
+@module_vereist('inventaris')
+def scan(request, code=None):
+    code = code or request.GET.get('code', '')
+    if code:
+        artikel, toestel = zoek_code(request.organisatie, code)
+        if toestel:
+            return redirect(toestel)
+        if artikel:
+            return redirect(artikel)
+        messages.warning(request, f'Geen materiaal gevonden voor code "{code}".')
+    return render(request, 'inventaris/scan.html', {'code': code})
+
+
+# ---------------------------------------------------------------- categorieën & locaties
+
+class CategorieLijst(OrgListView):
+    module = 'inventaris'
+    model = Categorie
+    template_name = 'core/lijst_eenvoudig.html'
+    extra_context = {'titel': 'Categorieën', 'kolommen': [('Naam', 'naam'), ('Icoon', 'icoon'), ('Volgorde', 'volgorde')],
+                     'nieuw_url': 'inventaris:categorie_nieuw', 'wijzig_url': 'inventaris:categorie_wijzig',
+                     'verwijder_url': 'inventaris:categorie_verwijder'}
+
+
+class CategorieNieuw(OrgCreateView):
+    module = 'inventaris'
+    model = Categorie
+    form_class = CategorieForm
+    titel = 'Nieuwe categorie'
+    success_url = reverse_lazy('inventaris:categorieen')
+
+
+class CategorieWijzig(OrgUpdateView):
+    module = 'inventaris'
+    model = Categorie
+    form_class = CategorieForm
+    titel = 'Categorie wijzigen'
+    success_url = reverse_lazy('inventaris:categorieen')
+
+
+class CategorieVerwijder(OrgDeleteView):
+    module = 'inventaris'
+    model = Categorie
+    success_url = reverse_lazy('inventaris:categorieen')
+
+
+class LocatieLijst(OrgListView):
+    module = 'inventaris'
+    model = Locatie
+    template_name = 'core/lijst_eenvoudig.html'
+    extra_context = {'titel': 'Magazijnlocaties', 'kolommen': [('Naam', 'naam'), ('Omschrijving', 'omschrijving')],
+                     'nieuw_url': 'inventaris:locatie_nieuw', 'wijzig_url': 'inventaris:locatie_wijzig',
+                     'verwijder_url': 'inventaris:locatie_verwijder'}
+
+
+class LocatieNieuw(OrgCreateView):
+    module = 'inventaris'
+    model = Locatie
+    form_class = LocatieForm
+    titel = 'Nieuwe magazijnlocatie'
+    success_url = reverse_lazy('inventaris:locaties')
+
+
+class LocatieWijzig(OrgUpdateView):
+    module = 'inventaris'
+    model = Locatie
+    form_class = LocatieForm
+    titel = 'Magazijnlocatie wijzigen'
+    success_url = reverse_lazy('inventaris:locaties')
+
+
+class LocatieVerwijder(OrgDeleteView):
+    module = 'inventaris'
+    model = Locatie
+    success_url = reverse_lazy('inventaris:locaties')
+
+
+# ---------------------------------------------------------------- JSON voor offertes / planning
+
+@module_vereist('inventaris')
+def artikel_zoek_json(request):
+    from django.http import JsonResponse
+    q = request.GET.get('q', '')
+    qs = Artikel.objects.filter(organisatie=request.organisatie, actief=True)
+    if q:
+        qs = qs.filter(Q(naam__icontains=q) | Q(code__iexact=q) | Q(merk__icontains=q))
+    toon = _prijzen(request)
+    return JsonResponse({'resultaten': [
+        {'id': a.pk, 'naam': a.naam, 'soort': a.soort,
+         'prijs': str(a.verkoopprijs if a.is_verbruik else a.huurprijs_dag) if toon else '0'}
+        for a in qs[:30]
+    ]})
+
+
+@module_vereist('inventaris')
+def keuringen(request):
+    tot = timezone.localdate() + timedelta(days=int(request.GET.get('dagen', 60)))
+    toestellen = Toestel.objects.filter(organisatie=request.organisatie, volgende_keuring__lte=tot).exclude(
+        status__in=['afgeschreven', 'verloren']).select_related('artikel').order_by('volgende_keuring')
+    return render(request, 'inventaris/keuringen.html', {'toestellen': toestellen, 'vandaag': timezone.localdate()})

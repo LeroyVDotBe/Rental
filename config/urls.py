@@ -1,0 +1,34 @@
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib import admin
+from django.urls import include, path, re_path
+from django.views.static import serve
+
+from core import views as core_views
+from inventaris import views as inventaris_views
+
+admin.site.site_header = 'S&L Rental Manager – beheer'
+admin.site.site_title = 'S&L Rental Manager'
+
+urlpatterns = [
+    path('instellingen/', include('instellingen.urls')),
+    path('', core_views.start, name='dashboard'),
+    path('zoeken/', core_views.zoeken, name='zoeken'),
+    path('scan/', inventaris_views.scan, name='scan_zoek'),
+    path('scan/<str:code>/', inventaris_views.scan, name='scan'),
+    path('', include('accounts.urls')),
+    path('inventaris/', include('inventaris.urls')),
+    path('klanten/', include('klanten.urls')),
+    path('personeel/', include('personeel.urls')),
+    path('planning/', include('planning.urls')),
+    path('offertes/', include('offertes.urls')),
+    path('magazijn/', include('magazijn.urls')),
+    path('django-admin/', admin.site.urls),
+    path('gezond/', core_views.gezond, name='gezond'),
+]
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+elif settings.SERVEER_MEDIA:
+    urlpatterns += [re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT})]
+
+handler403 = 'core.views_fouten.geen_toegang'

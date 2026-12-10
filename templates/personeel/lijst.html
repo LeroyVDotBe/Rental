@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Medewerkers{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Medewerkers &amp; freelancers</h1>
+  <div class="acties">
+    <a href="{% url 'personeel:functies' %}" class="btn btn-dark"><i class="bi bi-tags"></i> Functies &amp; dagprijzen</a>
+    <a href="{% url 'personeel:beschikbaarheid' %}" class="btn btn-dark"><i class="bi bi-calendar-week"></i> Beschikbaarheid</a>
+    {% if schrijfrechten.personeel %}<a href="{% url 'personeel:nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Medewerker</a>{% endif %}
+  </div></div>
+<div class="card">
+  <div class="card-header"><form class="row g-2">
+    <div class="col-sm-5"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op naam of functie"></div>
+    <div class="col-sm-3"><select name="type" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">Iedereen</option>
+      <option value="vast" {% if request.GET.type == 'vast' %}selected{% endif %}>Medewerkers</option><option value="freelancer" {% if request.GET.type == 'freelancer' %}selected{% endif %}>Freelancers</option></select></div></form></div>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Naam</th><th>Type</th><th class="d-none d-md-table-cell">Functies</th><th class="d-none d-lg-table-cell">Contact</th><th class="text-end">Dagprijs (kost)</th></tr></thead>
+    <tbody>{% for m in object_list %}<tr data-href="{{ m.get_absolute_url }}">
+      <td><a href="{{ m.get_absolute_url }}" class="fw-semibold">{{ m }}</a>{% if m.gebruiker_id %} <i class="bi bi-person-check text-groen" title="Heeft login"></i>{% endif %}</td>
+      <td><span class="badge {% if m.type == 'freelancer' %}text-bg-info{% else %}text-bg-dark border{% endif %}">{{ m.get_type_display }}</span></td>
+      <td class="d-none d-md-table-cell small">{% for f in m.functies.all %}<span class="badge text-bg-dark border me-1">{{ f }}</span>{% endfor %}</td>
+      <td class="d-none d-lg-table-cell small">{{ m.telefoon }}<br>{{ m.email }}</td><td class="text-end">{{ m.dagprijs|euro }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="leeg"><i class="bi bi-people"></i>Nog geen medewerkers.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endblock %}

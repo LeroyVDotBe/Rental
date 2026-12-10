@@ -1,0 +1,6 @@
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {% if actief == 'schade' %}active{% endif %}" href="{% url 'magazijn:schade' %}"><i class="bi bi-exclamation-triangle"></i> Schade</a></li>
+  <li class="nav-item"><a class="nav-link {% if actief == 'ontbrekend' %}active{% endif %}" href="{% url 'magazijn:ontbrekend' %}"><i class="bi bi-question-octagon"></i> Ontbrekend</a></li>
+  <li class="nav-item"><a class="nav-link {% if actief == 'onderhoud' %}active{% endif %}" href="{% url 'magazijn:onderhoud' %}"><i class="bi bi-wrench"></i> Onderhoud</a></li>
+  <li class="nav-item"><a class="nav-link" href="{% url 'inventaris:keuringen' %}"><i class="bi bi-clipboard-check"></i> Keuringen</a></li>
+</ul>

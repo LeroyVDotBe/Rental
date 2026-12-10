@@ -1,0 +1,178 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Uitleverbon {{ bon.nummer }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'magazijn:bonnen' %}">Uitleverbonnen</a> / <a href="{{ bon.opdracht.get_absolute_url }}">{{ bon.opdracht }}</a></div>
+    <h1>{{ bon.nummer }} {% status_badge bon %}</h1>
+    <div class="small text-muted mt-1">{{ bon.omschrijving }}</div></div>
+  <div class="acties">
+    {% if schrijfrechten.uitleverbonnen %}
+      {% if bon.status == 'concept' and regels %}
+        {% if alles_geladen or niets_geladen %}
+        <form method="post" action="{% url 'magazijn:bon_uitgeven' bon.pk %}" data-bevestig="Al het materiaal op deze bon uitgeven?">{% csrf_token %}
+          <input type="hidden" name="modus" value="alles">
+          <button class="btn btn-primary"><i class="bi bi-box-arrow-up"></i> {% if alles_geladen %}Uitgeven{% else %}Alles uitgeven{% endif %}</button></form>
+        {% else %}
+        <form method="post" action="{% url 'magazijn:bon_uitgeven' bon.pk %}" data-bevestig="Enkel het aangevinkte materiaal uitgeven? Wat niet geladen is gaat van deze bon en blijft 'nog uit te leveren'.">{% csrf_token %}
+          <input type="hidden" name="modus" value="geladen">
+          <button class="btn btn-primary"><i class="bi bi-box-arrow-up"></i> Geladen uitgeven ({{ geladen|getal }}/{{ te_laden|getal }})</button></form>
+        <form method="post" action="{% url 'magazijn:bon_uitgeven' bon.pk %}" data-bevestig="Ook het niet-aangevinkte materiaal uitgeven?">{% csrf_token %}
+          <input type="hidden" name="modus" value="alles">
+          <button class="btn btn-dark">Alles uitgeven</button></form>
+        {% endif %}
+      {% endif %}
+      {% if bon.is_open %}
+        <a href="{% url 'magazijn:retour_scan' %}?opdracht={{ bon.opdracht_id }}" class="btn btn-primary"><i class="bi bi-upc-scan"></i> Retour scannen</a>
+        <a href="{% url 'magazijn:bon_retour' bon.pk %}" class="btn btn-dark"><i class="bi bi-box-arrow-in-down"></i> Retour per regel</a>
+      {% endif %}
+      {% if bon.status != 'concept' %}<a href="{% url 'magazijn:bon_handtekening' bon.pk %}" class="btn btn-dark"><i class="bi bi-pen"></i> {% if bon.handtekening %}Opnieuw tekenen{% else %}Laten tekenen{% endif %}</a>{% endif %}
+    {% endif %}
+    <a href="{% url 'magazijn:bon_pdf' bon.pk %}" target="_blank" class="btn btn-dark"><i class="bi bi-printer"></i> PDF</a>
+    {% if schrijfrechten.uitleverbonnen %}
+    <a href="{% url 'magazijn:bon_wijzig' bon.pk %}" class="btn btn-dark" title="Wijzigen"><i class="bi bi-pencil"></i></a>
+    {% if bon.status == 'concept' %}<a href="{% url 'magazijn:bon_verwijder' bon.pk %}" class="btn btn-dark text-danger" title="Verwijderen"><i class="bi bi-trash3"></i></a>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-4 order-2 order-xl-1">
+    <div class="card mb-3"><div class="card-body"><dl class="dl-grid small">
+      <dt>Klant</dt><dd>{{ bon.klant }}</dd>
+      <dt>Opdracht</dt><dd><a href="{{ bon.opdracht.get_absolute_url }}">{{ bon.opdracht }}</a></dd>
+      <dt>Uitgifte</dt><dd>{{ bon.datum_uit|date:"D d/m/Y H:i" }}</dd>
+      <dt>Verwacht retour</dt><dd>{{ bon.verwacht_retour|date:"D d/m/Y H:i" }}</dd>
+      <dt>Locatie</dt><dd>{{ bon.locatie|default:"–" }}</dd>
+      {% if bon.uitgegeven_door %}<dt>Uitgegeven door</dt><dd>{{ bon.uitgegeven_door }}</dd>{% endif %}
+      <dt>Ontvanger</dt><dd>{{ bon.ontvanger_naam|default:"–" }}</dd>
+    </dl>
+    {% if bon.handtekening %}<div class="mt-3"><div class="small text-muted mb-1">Getekend op {{ bon.getekend_op|date:"d/m/Y H:i" }}</div><img src="{{ bon.handtekening }}" class="handtekening-img" alt="Handtekening"></div>{% endif %}
+    {% if bon.opmerkingen %}<p class="small mt-3 mb-0">{{ bon.opmerkingen|linebreaksbr }}</p>{% endif %}
+    </div></div>
+
+    <div class="card"><div class="card-header"><i class="bi bi-list-check"></i> Picklijst opdracht</div>
+      <div class="table-responsive"><table class="table table-sm mb-0">
+        <thead><tr><th>Artikel</th><th class="text-end" title="Totaal nodig volgens de reservering">Nodig</th><th class="text-end" title="Al uitgeleverd met andere bonnen">Al weg</th><th class="text-end" title="Op deze bon">Deze bon</th><th class="text-end" title="Nog op geen enkele bon">Rest</th></tr></thead>
+        <tbody>{% for x in picklijst %}<tr>
+          <td class="small">{{ x.artikel }}{% if x.artikel.is_serie %} <i class="bi bi-upc-scan text-muted" title="Scan per toestel"></i>{% endif %}
+            {% if x.extern %}<span class="badge text-bg-info ms-1" title="Waarvan extern ingehuurd">{{ x.extern }} ext.</span>{% endif %}
+            {% if not x.reservering %}<span class="badge text-bg-dark border ms-1">extra</span>{% endif %}</td>
+          <td class="text-end">{{ x.gereserveerd|default:"–" }}</td>
+          <td class="text-end text-muted">{{ x.al_weg|getal|default:"–" }}</td>
+          <td class="text-end">{% if x.deze %}{% if bon.status == 'concept' %}<span class="{% if x.deze_geladen >= x.deze %}text-groen{% elif x.deze_geladen %}text-warning{% endif %}">{{ x.deze_geladen|getal }}/{{ x.deze|getal }}</span>{% else %}{{ x.deze|getal }}{% endif %}{% else %}–{% endif %}</td>
+          <td class="text-end {% if x.rest %}text-warning fw-semibold{% else %}text-groen{% endif %}">{% if x.rest %}{{ x.rest|getal }}{% else %}<i class="bi bi-check-lg"></i>{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="5" class="text-muted small">Geen reserveringen op deze opdracht.</td></tr>{% endfor %}</tbody></table></div>
+      {% if bon.status == 'concept' %}<div class="card-body small text-muted pt-2">Bij "Deze bon" staat <em>geladen / op de bon</em>.</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-xl-8 order-1 order-xl-2">
+    {% if bon.status == 'concept' and schrijfrechten.uitleverbonnen %}
+    <div class="card mb-3" id="toevoegen"><div class="card-header"><i class="bi bi-qr-code-scan"></i> Laden: scan wat op de camion gaat</div><div class="card-body">
+      <form method="post" action="{% url 'magazijn:scan_toevoegen' bon.pk %}" id="scanform" class="mb-3">{% csrf_token %}
+        <label class="form-label">Scan QR / barcode / RFID-NFC of typ een serienummer. Wat al op de bon staat wordt aangevinkt, de rest wordt toegevoegd.</label>
+        <div class="input-group">
+          <input class="form-control scan-input" name="code" id="scancode" autofocus autocomplete="off" placeholder="Scan hier…">
+          <input class="form-control" name="aantal" type="number" step="1" min="1" value="1" style="max-width:90px" title="Aantal (voor artikelen op aantal)">
+          <button class="btn btn-primary"><i class="bi bi-plus-lg"></i></button>
+          <button class="btn btn-dark" type="button" id="camknop" title="Camera"><i class="bi bi-camera"></i></button>
+        </div>
+        <div id="camera-scanner" class="mt-2 d-none"></div>
+      </form>
+      <details>
+        <summary class="small text-muted mb-2">Of kies manueel een artikel (bv. extern ingehuurd materiaal)</summary>
+        <form method="post" action="{% url 'magazijn:regel_toevoegen' bon.pk %}" class="row g-2 align-items-end">{% csrf_token %}
+          <div class="col-md-4"><label class="form-label small">Artikel</label>{{ form.artikel }}</div>
+          <div class="col-md-4"><label class="form-label small">Toestel (bij serienummers)</label>{{ form.toestel }}</div>
+          <div class="col-6 col-md-1"><label class="form-label small">Aantal</label>{{ form.aantal }}</div>
+          <div class="col-6 col-md-3 d-flex flex-column gap-1">
+            <div class="form-check small">{{ form.extern }} <label class="form-check-label" for="{{ form.extern.id_for_label }}">Extern ingehuurd</label></div>
+            <button class="btn btn-dark w-100">Toevoegen</button></div>
+        </form>
+      </details>
+    </div></div>
+    {% endif %}
+
+    <div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><span><i class="bi bi-box-seam"></i> Materiaal op deze bon</span>
+      {% if bon.status == 'concept' and regels %}
+        <span class="ms-auto small"><span id="laad-teller" class="fw-semibold">{{ geladen|getal }}</span> / <span id="laad-totaal">{{ te_laden|getal }}</span> geladen</span>
+        {% if schrijfrechten.uitleverbonnen %}
+        <form method="post" action="{% url 'magazijn:alles_geladen' bon.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="waarde" value="{% if alles_geladen %}0{% else %}1{% endif %}">
+          <button class="btn btn-sm btn-outline-primary py-0">{% if alles_geladen %}Alles afvinken{% else %}Alles aanvinken{% endif %}</button></form>
+        {% endif %}
+      {% elif bon.status != 'concept' %}<span class="ms-auto small text-muted">{{ totaal_buiten|getal }} stuks nog buiten</span>{% endif %}</div>
+      {% if bon.status == 'concept' and regels %}<div class="progress rounded-0" style="height:4px"><div class="progress-bar bg-success" id="laad-balk" style="width:{% widthratio geladen te_laden 100 %}%"></div></div>{% endif %}
+      <div class="table-responsive"><table class="table table-hover">
+        <thead><tr>{% if bon.status == 'concept' %}<th style="width:1%" title="Geladen">Geladen</th>{% endif %}<th>Artikel</th><th>Serienummer</th><th class="text-end">Mee</th>{% if bon.status != 'concept' %}<th class="text-end">Retour</th><th class="text-end">Schade</th><th class="text-end">Ontbr.</th><th class="text-end">Buiten</th>{% endif %}<th></th></tr></thead>
+        <tbody>
+        {% regroup regels by artikel.categorie as per_cat %}
+        {% for g in per_cat %}<tr><td colspan="9" class="small text-muted pt-3"><i class="bi bi-{{ g.grouper.icoon }}"></i> {{ g.grouper }}</td></tr>
+          {% for r in g.list %}<tr class="{% if bon.status == 'concept' and r.geladen %}rij-geladen{% endif %}">
+            {% if bon.status == 'concept' %}<td class="text-center">
+              {% if schrijfrechten.uitleverbonnen %}<input type="checkbox" class="form-check-input laad-vink" style="width:1.4em;height:1.4em" data-url="{% url 'magazijn:regel_geladen' r.pk %}" {% if r.geladen %}checked{% endif %} title="Geladen">
+              {% elif r.geladen %}<i class="bi bi-check-square-fill text-groen"></i>{% endif %}
+              {% if r.aantal_geladen and not r.geladen %}<div class="small text-warning laad-deel">{{ r.aantal_geladen|getal }}/{{ r.aantal|getal }}</div>{% endif %}
+            </td>{% endif %}
+            <td>{{ r.artikel }}{% if r.extern %} <span class="badge text-bg-info">extern</span>{% endif %}{% if r.opmerking %}<div class="small text-muted">{{ r.opmerking }}</div>{% endif %}</td>
+            <td class="small">{% if r.toestel %}<a href="{{ r.toestel.get_absolute_url }}">{{ r.toestel.serienummer|default:r.toestel.code }}</a>{% else %}–{% endif %}</td>
+            <td class="text-end">{% if bon.status == 'concept' and not r.toestel and schrijfrechten.uitleverbonnen %}
+              <form method="post" action="{% url 'magazijn:regel_aanpassen' r.pk %}" class="d-inline-flex gap-1">{% csrf_token %}<input name="aantal" type="number" min="1" step="any" value="{{ r.aantal|stringformat:'s' }}" class="form-control form-control-sm text-end" style="width:80px" onchange="this.form.submit()"></form>
+              {% else %}{{ r.aantal|getal }} {% if r.is_verbruik %}<span class="small text-muted">{{ r.artikel.eenheid }}</span>{% endif %}{% endif %}</td>
+            {% if bon.status != 'concept' %}
+            <td class="text-end">{{ r.aantal_retour|getal }}</td>
+            <td class="text-end {% if r.aantal_beschadigd %}text-warning{% endif %}">{{ r.aantal_beschadigd|getal }}</td>
+            <td class="text-end {% if r.aantal_ontbrekend %}text-danger{% endif %}">{{ r.aantal_ontbrekend|getal }}</td>
+            <td class="text-end fw-semibold">{% if r.is_verbruik %}<span class="small text-muted">verbruik</span>{% elif r.buiten %}<span class="text-info">{{ r.buiten|getal }}</span>{% else %}<i class="bi bi-check-lg text-groen"></i>{% endif %}</td>
+            {% endif %}
+            <td class="text-end">{% if bon.status == 'concept' and schrijfrechten.uitleverbonnen %}<form method="post" action="{% url 'magazijn:regel_aanpassen' r.pk %}">{% csrf_token %}<button class="btn btn-sm btn-dark" name="verwijder" value="1" title="Van de bon halen"><i class="bi bi-x-lg"></i></button></form>{% endif %}</td>
+          </tr>{% endfor %}
+        {% empty %}<tr><td colspan="9" class="leeg"><i class="bi bi-upc-scan"></i>Nog niets op deze bon. Scan materiaal of kies een artikel.</td></tr>{% endfor %}
+        </tbody></table></div></div>
+
+    {% if retouren %}
+    <div class="card"><div class="card-header"><i class="bi bi-clock-history"></i> Retourhistoriek</div>
+      <div class="table-responsive"><table class="table table-sm">
+        <thead><tr><th>Wanneer</th><th>Materiaal</th><th class="text-end">Retour</th><th class="text-end">Schade</th><th class="text-end">Ontbrekend</th><th>Door</th></tr></thead>
+        <tbody>{% for b in retouren %}<tr><td class="small">{{ b.datum|date:"d/m H:i" }}</td><td>{{ b.regel.toestel|default:b.regel.artikel }}</td><td class="text-end">{{ b.retour|getal }}</td><td class="text-end">{{ b.beschadigd|getal }}</td><td class="text-end">{{ b.ontbrekend|getal }}</td><td class="small">{{ b.gebruiker|default:"" }}</td></tr>{% endfor %}</tbody></table></div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(() => {
+  // aanvinken als geladen zonder de pagina te herladen
+  const csrf = document.querySelector('[name=csrfmiddlewaretoken]');
+  document.querySelectorAll('.laad-vink').forEach(vink => vink.addEventListener('change', async () => {
+    const data = new FormData();
+    data.append('csrfmiddlewaretoken', csrf.value);
+    data.append('geladen', vink.checked ? '1' : '0');
+    try {
+      const r = await fetch(vink.dataset.url, {method: 'POST', body: data, headers: {'X-Requested-With': 'fetch'}});
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.fout);
+      const rij = vink.closest('tr');
+      rij.classList.toggle('rij-geladen', d.geladen);
+      const deel = rij.querySelector('.laad-deel'); if (deel) deel.remove();
+      document.getElementById('laad-teller').textContent = d.totaal_geladen.toLocaleString('nl-BE');
+      document.getElementById('laad-balk').style.width = (d.totaal ? 100 * d.totaal_geladen / d.totaal : 0) + '%';
+    } catch (e) { vink.checked = !vink.checked; alert('Opslaan mislukt: ' + e.message); }
+  }));
+
+  const k = document.getElementById('camknop'); if (!k) return;
+  k.addEventListener('click', () => SLScanner.start(document.getElementById('scancode'), document.getElementById('camera-scanner'),
+    () => document.getElementById('scanform').submit()));
+  // toestellen filteren op gekozen artikel
+  const art = document.getElementById('id_artikel'), toe = document.getElementById('id_toestel');
+  if (art && toe) {
+    const alle = [...toe.options].map(o => ({v: o.value, t: o.text}));
+    art.addEventListener('change', () => {
+      const naam = art.options[art.selectedIndex].text;
+      toe.innerHTML = '';
+      alle.filter(o => !o.v || o.t.startsWith(naam + ' – ')).forEach(o => toe.add(new Option(o.t, o.v)));
+    });
+  }
+})();
+</script>
+{% endblock %}

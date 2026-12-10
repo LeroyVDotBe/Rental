@@ -1,0 +1,48 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}{{ toestel }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'inventaris:artikelen' %}">Inventaris</a> / <a href="{{ toestel.artikel.get_absolute_url }}">{{ toestel.artikel }}</a></div>
+    <h1>{{ toestel.serienummer|default:toestel.code }} {% status_badge toestel %}</h1></div>
+  <div class="acties">
+    {% if schrijfrechten.inventaris %}<a href="{% url 'inventaris:toestel_wijzig' toestel.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>{% endif %}
+    {% if schrijfrechten.magazijn %}
+    <a href="{% url 'magazijn:schade_nieuw' %}?artikel={{ toestel.artikel_id }}&toestel={{ toestel.pk }}" class="btn btn-dark"><i class="bi bi-exclamation-triangle"></i> Schade</a>
+    <a href="{% url 'magazijn:onderhoud_nieuw' %}?artikel={{ toestel.artikel_id }}&toestel={{ toestel.pk }}" class="btn btn-dark"><i class="bi bi-wrench"></i> Onderhoud / keuring</a>
+    {% endif %}
+    {% if schrijfrechten.inventaris %}<a href="{% url 'inventaris:toestel_verwijder' toestel.pk %}" class="btn btn-dark text-danger"><i class="bi bi-trash3"></i></a>{% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-4"><div class="card"><div class="card-body">
+    <div class="d-flex gap-3 mb-3"><div class="qr-box"><img src="{% url 'inventaris:qr' toestel.code %}" alt="QR"></div>
+      <div class="small"><div class="text-muted">Scancode</div><code class="fs-6">{{ toestel.code }}</code>
+        {% if toestel.rfid_tag %}<div class="text-muted mt-2">RFID/NFC</div><code>{{ toestel.rfid_tag }}</code>{% endif %}
+        <div class="mt-2"><a href="{% url 'inventaris:labels_artikel' toestel.artikel_id %}" target="_blank"><i class="bi bi-printer"></i> Labels</a></div></div></div>
+    <dl class="dl-grid small">
+      <dt>Artikel</dt><dd><a href="{{ toestel.artikel.get_absolute_url }}">{{ toestel.artikel }}</a></dd>
+      <dt>Serienummer</dt><dd>{{ toestel.serienummer|default:"–" }}</dd>
+      <dt>Locatie</dt><dd>{{ toestel.locatie|default:"–" }}</dd>
+      <dt>Aankoopdatum</dt><dd>{{ toestel.aankoopdatum|date:"d/m/Y"|default:"–" }}</dd>
+      {% if toon_prijzen %}<dt>Aankoopprijs</dt><dd>{{ toestel.aankoopprijs|default:toestel.artikel.aankoopprijs|euro }}</dd>{% endif %}
+      <dt>Laatste keuring</dt><dd>{{ toestel.laatste_keuring|date:"d/m/Y"|default:"–" }}</dd>
+      <dt>Volgende keuring</dt><dd class="{% if toestel.keuring_vervallen %}text-danger fw-semibold{% endif %}">{{ toestel.volgende_keuring|date:"d/m/Y"|default:"–" }}</dd>
+    </dl>
+    {% if toestel.notities %}<p class="small mt-3 mb-0">{{ toestel.notities|linebreaksbr }}</p>{% endif %}
+  </div></div></div>
+  <div class="col-lg-8">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-clock-history"></i> Verhuurhistoriek</div>
+      <div class="table-responsive"><table class="table table-sm table-hover">
+        <thead><tr><th>Bon</th><th>Opdracht</th><th>Klant</th><th>Uit</th><th>Status</th></tr></thead>
+        <tbody>{% for r in historiek %}<tr data-href="{{ r.bon.get_absolute_url }}"><td><a href="{{ r.bon.get_absolute_url }}">{{ r.bon.nummer }}</a></td><td>{{ r.bon.opdracht.titel }}</td><td>{{ r.bon.opdracht.klant }}</td><td class="small">{{ r.bon.datum_uit|date:"d/m/Y" }}</td>
+          <td>{% if r.aantal_ontbrekend %}<span class="badge text-bg-danger">Ontbrekend</span>{% elif r.aantal_beschadigd %}<span class="badge text-bg-warning">Beschadigd</span>{% elif r.buiten %}<span class="badge text-bg-info">Buiten</span>{% elif r.bon.status == 'concept' %}<span class="badge text-bg-secondary">Concept</span>{% else %}<span class="badge text-bg-success">Terug</span>{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="5" class="leeg">Nog niet verhuurd.</td></tr>{% endfor %}</tbody></table></div></div>
+    <div class="row g-3">
+      <div class="col-md-6"><div class="card h-100"><div class="card-header"><i class="bi bi-exclamation-triangle"></i> Schade</div><ul class="list-group list-group-flush small">
+        {% for s in schade %}<a href="{% url 'magazijn:schade_wijzig' s.pk %}" class="list-group-item list-group-item-action">{% status_badge s %} {{ s.omschrijving|truncatechars:70 }}<div class="text-muted">{{ s.aangemaakt|date:"d/m/Y" }}</div></a>{% empty %}<li class="list-group-item text-muted">Geen.</li>{% endfor %}</ul></div></div>
+      <div class="col-md-6"><div class="card h-100"><div class="card-header"><i class="bi bi-wrench"></i> Onderhoud &amp; keuringen</div><ul class="list-group list-group-flush small">
+        {% for o in onderhoud %}<a href="{% url 'magazijn:onderhoud_wijzig' o.pk %}" class="list-group-item list-group-item-action">{% status_badge o %} {{ o.get_soort_display }}<div class="text-muted">{{ o.gepland_op|date:"d/m/Y" }}{% if o.uitgevoerd_door %} · {{ o.uitgevoerd_door }}{% endif %}</div></a>{% empty %}<li class="list-group-item text-muted">Geen.</li>{% endfor %}</ul></div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

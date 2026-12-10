@@ -1,0 +1,118 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Dashboard{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel">{% now "l j F Y" %}</div><h1>Dashboard</h1></div>
+  <div class="acties">
+    {% if schrijfrechten.planning %}<a href="{% url 'planning:opdracht_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Opdracht</a>{% endif %}
+    {% if schrijfrechten.offertes %}<a href="{% url 'offertes:nieuw' %}" class="btn btn-outline-primary"><i class="bi bi-file-earmark-plus"></i> Offerte</a>{% endif %}
+    <a href="{% url 'scan_zoek' %}" class="btn btn-dark"><i class="bi bi-qr-code-scan"></i> Scan</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><a href="{% url 'inventaris:artikelen' %}" class="card tegel text-reset">
+    <div class="tegel-icoon groen"><i class="bi bi-boxes"></i></div>
+    <div><div class="tegel-waarde">{{ n_artikelen }}</div><div class="tegel-label">artikelen · {{ n_toestellen }} toestellen</div></div></a></div>
+  <div class="col-6 col-xl-3"><a href="{% url 'magazijn:overzicht' %}" class="card tegel text-reset">
+    <div class="tegel-icoon {% if n_te_laat %}rood{% else %}blauw{% endif %}"><i class="bi bi-truck"></i></div>
+    <div><div class="tegel-waarde">{{ stuks_buiten|getal }}</div><div class="tegel-label">stuks buiten{% if n_te_laat %} · <span class="text-danger">{{ n_te_laat }} te laat</span>{% endif %}</div></div></a></div>
+  <div class="col-6 col-xl-3"><a href="{% url 'planning:lijst' %}" class="card tegel text-reset">
+    <div class="tegel-icoon oranje"><i class="bi bi-calendar-event"></i></div>
+    <div><div class="tegel-waarde">{{ komend|length }}</div><div class="tegel-label">opdrachten komende 3 weken</div></div></a></div>
+  <div class="col-6 col-xl-3">
+    {% if toon_offertes %}<a href="{% url 'offertes:lijst' %}" class="card tegel text-reset">
+    <div class="tegel-icoon groen"><i class="bi bi-file-earmark-text"></i></div>
+    <div><div class="tegel-waarde">{{ offertes_waarde|euro }}</div><div class="tegel-label">in openstaande offertes</div></div></a>
+    {% else %}<div class="card tegel"><div class="tegel-icoon rood"><i class="bi bi-exclamation-triangle"></i></div>
+    <div><div class="tegel-waarde">{{ waarschuwingen|length }}</div><div class="tegel-label">waarschuwingen</div></div></div>{% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center"><span><i class="bi bi-calendar-event"></i> Komende opdrachten</span>
+        <a href="{% url 'planning:kalender' %}" class="ms-auto small">Kalender →</a></div>
+      <div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Wanneer</th><th>Opdracht</th><th class="d-none d-md-table-cell">Klant</th><th class="d-none d-lg-table-cell">Type</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for o in komend %}
+          <tr data-href="{{ o.get_absolute_url }}">
+            <td class="text-nowrap">{{ o.opbouw_start|date:"D d/m" }}<div class="small text-muted">{{ o.opbouw_start|date:"H:i" }}{% if o.afbraak_einde|date:"dmY" != o.opbouw_start|date:"dmY" %} → {{ o.afbraak_einde|date:"d/m" }}{% endif %}</div></td>
+            <td><a href="{{ o.get_absolute_url }}">{{ o.titel }}</a><div class="small text-muted">{{ o.nummer }} {% if o.locatie_naam %}· {{ o.locatie_naam }}{% endif %}</div></td>
+            <td class="d-none d-md-table-cell">{{ o.klant }}</td>
+            <td class="d-none d-lg-table-cell small">{% if o.type == 'crew' %}<i class="bi bi-people"></i> {{ o.n_crew }} crew{% else %}<i class="bi bi-box-arrow-up-right"></i> Verhuur{% endif %}</td>
+            <td>{% status_badge o %}</td>
+          </tr>
+        {% empty %}<tr><td colspan="5" class="leeg"><i class="bi bi-calendar-x"></i>Geen opdrachten in de komende 3 weken.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header d-flex"><span><i class="bi bi-truck"></i> Materiaal buiten het magazijn</span><a href="{% url 'magazijn:overzicht' %}" class="ms-auto small">Alles →</a></div>
+          <ul class="list-group list-group-flush">
+          {% for g in buiten %}
+            <a href="{{ g.opdracht.get_absolute_url }}" class="list-group-item list-group-item-action d-flex justify-content-between">
+              <div><div>{{ g.opdracht.titel }}</div><div class="small text-muted">{{ g.opdracht.klant }}</div></div>
+              <div class="text-end"><div class="fw-semibold">{{ g.stuks|getal }} st.</div>
+                <div class="small {% if g.retour < nu %}text-danger{% else %}text-muted{% endif %}">retour {{ g.retour|date:"d/m H:i" }}</div></div>
+            </a>
+          {% empty %}<li class="list-group-item leeg"><i class="bi bi-check2-circle"></i>Alles is binnen.</li>{% endfor %}
+          </ul>
+        </div>
+      </div>
+      {% if toon_offertes %}
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header d-flex"><span><i class="bi bi-file-earmark-text"></i> Openstaande offertes</span><a href="{% url 'offertes:lijst' %}" class="ms-auto small">Alles →</a></div>
+          <ul class="list-group list-group-flush">
+          {% for o in offertes %}
+            <a href="{{ o.get_absolute_url }}" class="list-group-item list-group-item-action d-flex justify-content-between">
+              <div><div>{{ o.titel }}</div><div class="small text-muted">{{ o.nummer }} · {{ o.klant }}</div></div>
+              <div class="text-end"><div class="fw-semibold">{{ o.totaal_excl|euro }}</div>
+                <div class="small {% if o.verlopen %}text-danger{% else %}text-muted{% endif %}">{% status_badge o %} tot {{ o.geldig_tot|date:"d/m" }}</div></div>
+            </a>
+          {% empty %}<li class="list-group-item leeg"><i class="bi bi-inbox"></i>Geen openstaande offertes.</li>{% endfor %}
+          </ul>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-bell"></i> Waarschuwingen <span class="badge text-bg-{% if waarschuwingen %}danger{% else %}success{% endif %} ms-1">{{ waarschuwingen|length }}</span></div>
+      <div style="max-height: 420px; overflow-y: auto">
+      {% for kleur, icoon, tekst, url in waarschuwingen %}
+        <a href="{{ url }}" class="waarschuwing small"><i class="bi bi-{{ icoon }} text-{{ kleur }}"></i><span>{{ tekst }}</span></a>
+      {% empty %}<div class="leeg"><i class="bi bi-check2-all text-groen"></i>Geen waarschuwingen. Alles in orde!</div>{% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex"><span><i class="bi bi-pie-chart"></i> Totaaloverzicht materiaal</span>
+        {% if toon_waarde %}<span class="ms-auto small text-muted">Aankoopwaarde {{ waarde|euro }}</span>{% endif %}</div>
+      <div class="card-body">
+        <div class="row g-2">
+          {% for c in categorieen %}
+          <div class="col-6"><a href="{% url 'inventaris:artikelen' %}?categorie={{ c.c.pk }}" class="cat-tegel">
+            <i class="bi bi-{{ c.c.icoon|default:'box-seam' }}"></i>
+            <div class="fw-semibold mt-1">{{ c.c.naam }}</div>
+            <div class="small text-muted">{{ c.artikelen }} artikelen · {{ c.stuks }} st.</div>
+          </a></div>
+          {% endfor %}
+        </div>
+        {% if toestel_status %}
+        <div class="d-flex flex-wrap gap-2 mt-3 small">
+          {% for s, n in toestel_status.items %}<span class="badge text-bg-dark border">{{ s|capfirst }}: {{ n }}</span>{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

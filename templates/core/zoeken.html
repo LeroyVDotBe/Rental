@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block titel %}Zoeken{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Zoekresultaten {% if q %}voor “{{ q }}”{% endif %}</h1></div>
+<form class="mb-3 d-sm-none"><input class="form-control" name="q" value="{{ q }}" placeholder="Zoeken…"></form>
+<div class="row g-3">
+{% for groep, items in res.items %}{% if items %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-header">{{ groep }} <span class="badge text-bg-dark border">{{ items|length }}</span></div>
+    <div class="list-group list-group-flush">
+      {% for naam, url, sub in items %}<a href="{{ url }}" class="list-group-item list-group-item-action">{{ naam }}<div class="small text-muted">{{ sub }}</div></a>{% endfor %}
+    </div></div></div>
+{% endif %}{% empty %}
+  <div class="col-12"><div class="leeg"><i class="bi bi-search"></i>Geef een zoekterm in.</div></div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Handtekening {{ bon.nummer }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><div><div class="kruimel"><a href="{{ bon.get_absolute_url }}">{{ bon.nummer }}</a></div><h1>Handtekening ontvanger</h1></div></div>
+<div class="row g-3" style="max-width:1100px">
+  <div class="col-lg-7"><div class="card"><div class="card-body">
+    <p class="small text-muted">Ik verklaar het hieronder vermelde materiaal in goede staat ontvangen te hebben voor <strong class="text-light">{{ bon.opdracht }}</strong> ({{ bon.klant }}). Het materiaal wordt terugbezorgd tegen {{ bon.verwacht_retour|date:"d/m/Y H:i" }}.</p>
+    <form method="post" id="tekenform">{% csrf_token %}
+      <label class="form-label">Naam ontvanger</label>
+      <input class="form-control mb-3" name="ontvanger_naam" value="{{ bon.ontvanger_naam }}" required>
+      <label class="form-label">Handtekening</label>
+      <canvas id="veld" class="handtekening-veld"></canvas>
+      <input type="hidden" name="handtekening" id="handtekening">
+      <div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i> Bevestigen</button>
+        <button class="btn btn-dark" type="button" id="wissen"><i class="bi bi-eraser"></i> Wissen</button>
+        <a href="{{ bon.get_absolute_url }}" class="btn btn-dark">Annuleren</a></div>
+    </form>
+  </div></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header">Materiaal ({{ regels|length }} regels)</div><ul class="list-group list-group-flush small" style="max-height:420px;overflow:auto">
+    {% for r in regels %}<li class="list-group-item d-flex justify-content-between"><span>{{ r.artikel }}{% if r.toestel %} <span class="text-muted">{{ r.toestel.serienummer }}</span>{% endif %}</span><span>{{ r.aantal|getal }}</span></li>{% endfor %}
+  </ul></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const c = document.getElementById('veld'), ctx = c.getContext('2d');
+  let tekent = false, leeg = true;
+  function maat() { const r = c.getBoundingClientRect(); c.width = r.width * 2; c.height = r.height * 2; ctx.scale(2, 2);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; leeg = true; }
+  maat(); window.addEventListener('resize', maat);
+  const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.addEventListener('pointerdown', e => { tekent = true; leeg = false; c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
+  c.addEventListener('pointermove', e => { if (!tekent) return; ctx.lineTo(...pos(e)); ctx.stroke(); });
+  c.addEventListener('pointerup', () => tekent = false);
+  document.getElementById('wissen').onclick = () => { ctx.clearRect(0, 0, c.width, c.height); leeg = true; };
+  document.getElementById('tekenform').addEventListener('submit', e => {
+    if (leeg) { e.preventDefault(); alert('Laat de ontvanger eerst tekenen.'); return; }
+    document.getElementById('handtekening').value = c.toDataURL('image/png');
+  });
+})();
+</script>
+{% endblock %}

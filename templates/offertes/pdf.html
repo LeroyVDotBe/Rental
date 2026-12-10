@@ -1,0 +1,55 @@
+{% load sl %}<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { size: a4 portrait; margin: 1.6cm 1.5cm 2cm 1.5cm;
+          @frame footer { -pdf-frame-content: voet; bottom: 0.8cm; margin-left: 1.5cm; margin-right: 1.5cm; height: 1cm; } }
+  body { font-family: Helvetica; font-size: 9pt; color: #222; }
+  h1 { font-size: 20pt; color: #1f8a4c; margin: 0; }
+  .klein { font-size: 8pt; color: #666; }
+  table { width: 100%; }
+  .regels th { background-color: #2b3037; color: #fff; padding: 4px; font-size: 8pt; text-align: left; }
+  .regels td { padding: 4px; border-bottom: 0.5px solid #ddd; }
+  .r { text-align: right; }
+  .groep td { background-color: #eef7f1; font-weight: bold; color: #1f8a4c; padding-top: 6px; }
+  .tot td { padding: 3px 4px; }
+  .groot td { font-size: 12pt; font-weight: bold; color: #1f8a4c; border-top: 1px solid #1f8a4c; }
+  .kader { border: 0.5px solid #ccc; padding: 8px; }
+</style></head>
+<body>
+<table><tr>
+  <td width="55%" valign="top">{% if org.logo %}<img src="{{ org.logo.url }}" height="60">{% else %}<h1>{{ org.naam }}</h1>{% endif %}
+    <div class="klein">{% for r in org.adres_regels %}{{ r }}<br>{% endfor %}{% if org.ondernemingsnummer %}BTW {{ org.ondernemingsnummer }}<br>{% endif %}{{ org.email }} {{ org.telefoon }}</div></td>
+  <td width="45%" valign="top"><div class="kader"><b>{{ o.klant.naam }}</b><br>{% if o.contactpersoon %}t.a.v. {{ o.contactpersoon.naam }}<br>{% endif %}{% for r in o.klant.adres_regels %}{{ r }}<br>{% endfor %}{% if o.klant.btw_nummer %}BTW {{ o.klant.btw_nummer }}{% endif %}</div></td>
+</tr></table>
+<br>
+<h1>Offerte {{ o.nummer }}</h1>
+<table class="klein" style="margin-top:4px"><tr>
+  <td>Datum: <b>{{ o.datum|date:"d/m/Y" }}</b></td><td>Geldig tot: <b>{{ o.geldig_tot|date:"d/m/Y" }}</b></td>
+  <td>Betreft: <b>{{ o.titel }}</b></td></tr>
+  {% if o.opbouw_start or o.locatie_naam %}<tr><td colspan="2">Periode: {% if o.event_start %}{{ o.event_start|date:"d/m/Y H:i" }} – {{ o.event_einde|date:"d/m/Y H:i" }}{% elif o.opbouw_start %}{{ o.opbouw_start|date:"d/m/Y H:i" }} – {{ o.afbraak_einde|date:"d/m/Y H:i" }}{% endif %}</td>
+  <td>Locatie: {{ o.locatie_naam }} {{ o.locatie_adres }}</td></tr>{% endif %}
+</table>
+{% if o.inleiding %}<p>{{ o.inleiding|linebreaksbr }}</p>{% endif %}
+<br>
+<table class="regels" repeat="1">
+  <tr><th width="46%">Omschrijving</th><th class="r" width="9%">Aantal</th><th class="r" width="8%">Dagen</th><th class="r" width="12%">Prijs</th><th class="r" width="8%">Korting</th><th class="r" width="6%">Btw</th><th class="r" width="11%">Totaal</th></tr>
+  {% for soort, regels in groepen.items %}
+  <tr class="groep"><td colspan="7">{{ soort }}</td></tr>
+  {% for r in regels %}<tr><td>{{ r.omschrijving }}</td><td class="r">{{ r.aantal|getal }}</td><td class="r">{{ r.dagen|getal }}</td><td class="r">{{ r.eenheidsprijs|euro }}</td>
+    <td class="r">{% if r.korting_pct %}{{ r.korting_pct|getal }}%{% endif %}</td><td class="r">{{ r.btw_pct|getal }}%</td><td class="r">{{ r.netto|euro }}</td></tr>{% endfor %}
+  {% endfor %}
+</table>
+<br>
+<table><tr><td width="50%" valign="top" class="klein">{% if o.opmerkingen %}{{ o.opmerkingen|linebreaksbr }}<br><br>{% endif %}{% if o.klant.btw_vermelding %}<b>{{ o.klant.btw_vermelding }}</b>{% endif %}</td>
+<td width="50%"><table class="tot">
+  <tr><td>Subtotaal</td><td class="r">{{ t.subtotaal|euro }}</td></tr>
+  {% if t.korting %}<tr><td>Korting {{ o.korting_pct|getal }}%</td><td class="r">- {{ t.korting|euro }}</td></tr>{% endif %}
+  <tr><td><b>Totaal excl. btw</b></td><td class="r"><b>{{ t.excl|euro }}</b></td></tr>
+  {% for b in t.btw %}<tr><td>Btw {{ b.pct|getal }}% op {{ b.basis|euro }}</td><td class="r">{{ b.bedrag|euro }}</td></tr>{% endfor %}
+  <tr class="groot"><td>Totaal incl. btw</td><td class="r">{{ t.incl|euro }}</td></tr>
+</table></td></tr></table>
+<br><br>
+<table><tr><td width="50%" class="klein">{% if org.offerte_voorwaarden %}{{ org.offerte_voorwaarden|linebreaksbr }}{% endif %}</td>
+<td width="50%" class="kader">Voor akkoord (naam, datum, handtekening):<br><br><br><br></td></tr></table>
+<div id="voet" class="klein" style="text-align:center">{{ org.naam }}{% if org.ondernemingsnummer %} · BTW {{ org.ondernemingsnummer }}{% endif %}{% if org.iban %} · IBAN {{ org.iban }}{% endif %} · pagina <pdf:pagenumber> / <pdf:pagecount></div>
+</body></html>

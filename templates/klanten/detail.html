@@ -1,0 +1,71 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}{{ klant }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'klanten:lijst' %}">Klanten</a></div><h1>{{ klant.naam }}</h1></div>
+  <div class="acties">
+    {% if schrijfrechten.offertes %}<a href="{% url 'offertes:nieuw' %}?klant={{ klant.pk }}" class="btn btn-primary"><i class="bi bi-file-earmark-plus"></i> Offerte</a>{% endif %}
+    {% if schrijfrechten.planning %}<a href="{% url 'planning:opdracht_nieuw' %}?klant={{ klant.pk }}" class="btn btn-outline-primary"><i class="bi bi-plus-lg"></i> Opdracht</a>{% endif %}
+    {% if schrijfrechten.klanten %}<a href="{% url 'klanten:wijzig' klant.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>
+    <a href="{% url 'klanten:verwijder' klant.pk %}" class="btn btn-dark text-danger"><i class="bi bi-trash3"></i></a>{% endif %}
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-building"></i> Gegevens</div><div class="card-body">
+      <dl class="dl-grid small">
+        <dt>Type</dt><dd>{{ klant.get_type_display }}</dd>
+        {% if klant.btw_nummer %}<dt>Btw-nr.</dt><dd>{{ klant.btw_nummer }}</dd>{% endif %}
+        <dt>Btw-regime</dt><dd>{{ klant.get_btw_regime_display }}</dd>
+        <dt>Adres</dt><dd>{% for r in klant.adres_regels %}{{ r }}<br>{% endfor %}</dd>
+        {% if klant.email %}<dt>E-mail</dt><dd><a href="mailto:{{ klant.email }}">{{ klant.email }}</a></dd>{% endif %}
+        {% if klant.email_facturatie %}<dt>Facturatie</dt><dd>{{ klant.email_facturatie }}</dd>{% endif %}
+        {% if klant.telefoon %}<dt>Telefoon</dt><dd><a href="tel:{{ klant.telefoon }}">{{ klant.telefoon }}</a></dd>{% endif %}
+        {% if klant.gsm %}<dt>Gsm</dt><dd><a href="tel:{{ klant.gsm }}">{{ klant.gsm }}</a></dd>{% endif %}
+        {% if klant.website %}<dt>Website</dt><dd>{{ klant.website }}</dd>{% endif %}
+        {% if klant.standaard_korting %}<dt>Korting</dt><dd>{{ klant.standaard_korting|getal }}%</dd>{% endif %}
+        {% if klant.octopus_klantcode %}<dt>Octopus</dt><dd>{{ klant.octopus_klantcode }}</dd>{% endif %}
+        <dt>Omzet (offertes)</dt><dd>{{ omzet_offertes|euro }}</dd>
+      </dl>
+      {% if klant.notities %}<p class="small mt-3 mb-0">{{ klant.notities|linebreaksbr }}</p>{% endif %}
+    </div></div>
+    <div class="card"><div class="card-header d-flex"><span><i class="bi bi-person-lines-fill"></i> Contactpersonen</span>
+      {% if schrijfrechten.klanten %}<a href="{% url 'klanten:contact_nieuw' klant.pk %}" class="ms-auto small"><i class="bi bi-plus-lg"></i> Toevoegen</a>{% endif %}</div>
+      <ul class="list-group list-group-flush">
+      {% for c in contactpersonen %}<li class="list-group-item small d-flex">
+        <div><div class="fw-semibold">{{ c.naam }} {% if c.hoofdcontact %}<span class="badge text-bg-success">Hoofdcontact</span>{% endif %}</div>
+          <div class="text-muted">{{ c.functie }}</div>
+          {% if c.email %}<a href="mailto:{{ c.email }}">{{ c.email }}</a><br>{% endif %}{% if c.telefoon %}<a href="tel:{{ c.telefoon }}">{{ c.telefoon }}</a>{% endif %}</div>
+        {% if schrijfrechten.klanten %}<div class="ms-auto"><a href="{% url 'klanten:contact_wijzig' klant.pk c.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-pencil"></i></a>
+          <a href="{% url 'klanten:contact_verwijder' klant.pk c.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-trash3"></i></a></div>{% endif %}
+      </li>{% empty %}<li class="list-group-item text-muted small">Geen contactpersonen.</li>{% endfor %}
+      </ul></div>
+  </div>
+  <div class="col-lg-8">
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#t-opdr">Opdrachten ({{ opdrachten|length }})</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-off">Offertes ({{ offertes|length }})</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-bon">Uitleverbonnen</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-schade">Schade ({{ schade|length }})</button></li>
+    </ul>
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="t-opdr"><div class="card"><div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Datum</th><th>Opdracht</th><th>Type</th><th>Status</th><th>Facturatie</th></tr></thead>
+        <tbody>{% for o in opdrachten %}<tr data-href="{{ o.get_absolute_url }}"><td class="small text-nowrap">{{ o.opbouw_start|date:"d/m/Y" }}</td><td><a href="{{ o.get_absolute_url }}">{{ o }}</a></td><td class="small">{{ o.get_type_display }}</td><td>{% status_badge o %}</td><td>{% status_badge o 'facturatie' %}</td></tr>
+        {% empty %}<tr><td colspan="5" class="leeg">Nog geen opdrachten.</td></tr>{% endfor %}</tbody></table></div></div></div>
+      <div class="tab-pane fade" id="t-off"><div class="card"><div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Datum</th><th>Offerte</th><th>Status</th><th class="text-end">Totaal excl.</th></tr></thead>
+        <tbody>{% for o in offertes %}<tr data-href="{{ o.get_absolute_url }}"><td class="small">{{ o.datum|date:"d/m/Y" }}</td><td><a href="{{ o.get_absolute_url }}">{{ o }}</a></td><td>{% status_badge o %}</td><td class="text-end">{{ o.totaal_excl|euro }}</td></tr>
+        {% empty %}<tr><td colspan="4" class="leeg">Nog geen offertes.</td></tr>{% endfor %}</tbody></table></div></div></div>
+      <div class="tab-pane fade" id="t-bon"><div class="card"><div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Bon</th><th>Opdracht</th><th>Uit</th><th>Status</th></tr></thead>
+        <tbody>{% for b in bonnen %}<tr data-href="{{ b.get_absolute_url }}"><td><a href="{{ b.get_absolute_url }}">{{ b.nummer }}</a></td><td>{{ b.opdracht.titel }}</td><td class="small">{{ b.datum_uit|date:"d/m/Y" }}</td><td>{% status_badge b %}</td></tr>
+        {% empty %}<tr><td colspan="4" class="leeg">Geen uitleverbonnen.</td></tr>{% endfor %}</tbody></table></div></div></div>
+      <div class="tab-pane fade" id="t-schade"><div class="card"><div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Datum</th><th>Materiaal</th><th>Omschrijving</th><th>Status</th><th>Doorrekenen</th></tr></thead>
+        <tbody>{% for s in schade %}<tr data-href="{% url 'magazijn:schade_wijzig' s.pk %}"><td class="small">{{ s.aangemaakt|date:"d/m/Y" }}</td><td>{{ s.toestel|default:s.artikel }}</td><td class="small">{{ s.omschrijving|truncatechars:60 }}</td><td>{% status_badge s %}</td><td>{% if s.doorrekenen %}<i class="bi bi-check-lg text-groen"></i> {{ s.herstelkosten|euro }}{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="5" class="leeg">Geen schade geregistreerd.</td></tr>{% endfor %}</tbody></table></div></div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

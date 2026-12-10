@@ -1,0 +1,152 @@
+import json
+
+from django import forms
+from django.utils import timezone
+
+from accounts.models import Gebruiker
+from core.mixins import DatumTijdInput, OrgModelForm
+from instellingen.models import Instellingen
+from inventaris.models import Artikel
+from klanten.models import Contactpersoon
+from personeel.models import Medewerker
+
+from .beschikbaarheid import beschikbaar
+from .models import CrewToewijzing, Opdracht, Reservering
+
+
+def beperk_contactpersonen(form, organisatie, klant_id=None):
+    qs = Contactpersoon.objects.filter(klant__organisatie=organisatie)
+    if klant_id:
+        qs = qs.filter(klant_id=klant_id)
+    form.fields['contactpersoon'].queryset = qs.select_related('klant')
+
+
+class OpdrachtForm(OrgModelForm):
+    class Meta:
+        model = Opdracht
+        fields = ['titel', 'klant', 'contactpersoon', 'type', 'status', 'locatie_naam', 'locatie_adres',
+                  'opbouw_start', 'event_start', 'event_einde', 'afbraak_einde', 'projectleider',
+                  'opmerkingen', 'interne_notities', 'facturatie', 'octopus_factuurnummer']
+        widgets = {
+            'opbouw_start': DatumTijdInput(), 'event_start': DatumTijdInput(),
+            'event_einde': DatumTijdInput(), 'afbraak_einde': DatumTijdInput(),
+            'opmerkingen': forms.Textarea(attrs={'rows': 3}), 'interne_notities': forms.Textarea(attrs={'rows': 3}),
+        }
+        help_texts = {
+            'event_start': 'Optioneel. Bij losse verhuur meestal leeg.',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['klant'].queryset = self.fields['klant'].queryset.filter(actief=True)
+        klant_id = self.data.get('klant') or self.initial.get('klant') or self.instance.klant_id
+        beperk_contactpersonen(self, self.organisatie, klant_id)
+        self.fields['projectleider'].queryset = Gebruiker.objects.filter(
+            lidmaatschappen__organisatie=self.organisatie, lidmaatschappen__actief=True).distinct()
+
+
+class ReserveringForm(OrgModelForm):
+    tekort_extern = forms.BooleanField(
+        label='Tekort extern inhuren', required=False,
+        help_text='Wat niet uit eigen voorraad kan, komt op de lijst om extern in te huren.')
+
+    class Meta:
+        model = Reservering
+        fields = ['artikel', 'aantal', 'aantal_extern', 'opmerking']
+
+    def __init__(self, *args, opdracht=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.opdracht = opdracht
+        self.waarschuwing = None
+        self.fields['artikel'].queryset = Artikel.objects.filter(
+            organisatie=self.organisatie, actief=True).select_related('categorie')
+        self.fields['aantal'].widget.attrs['min'] = 1
+        self.fields['aantal_extern'].required = False
+        self.fields['aantal_extern'].widget.attrs['min'] = 0
+
+    def clean(self):
+        d = super().clean()
+        artikel, aantal = d.get('artikel'), d.get('aantal')
+        extern = d.get('aantal_extern') or 0
+        if not artikel or not aantal:
+            return d
+        if artikel.is_verbruik:
+            extern = 0
+        if extern > aantal:
+            self.add_error('aantal_extern', 'Er kan niet meer extern ingehuurd worden dan er in totaal nodig is.')
+            return d
+        d['aantal_extern'] = extern
+        if not self.opdracht.is_actief:
+            return d
+        # bij een nieuwe reservering wordt een bestaande voor hetzelfde artikel samengevoegd
+        ander = self.opdracht.reserveringen.filter(artikel=artikel).exclude(pk=self.instance.pk)
+        vrij = beschikbaar(artikel, self.opdracht.opbouw_start, self.opdracht.afbraak_einde,
+                           exclude_opdracht=self.opdracht)
+        if artikel.is_verbruik:
+            totaal = aantal + sum(r.aantal for r in ander)
+            if totaal > vrij:
+                fout = f'Onvoldoende voorraad van {artikel}: {vrij} {artikel.eenheid} in voorraad, {totaal} gevraagd.'
+                if Instellingen.voor(self.organisatie).blokkeer_tekort:
+                    raise forms.ValidationError(fout)
+                self.waarschuwing = fout
+            return d
+        eigen = aantal - extern + sum(r.aantal_eigen for r in ander)
+        if eigen > vrij:
+            tekort = eigen - max(vrij, 0)
+            if d.get('tekort_extern'):
+                d['aantal_extern'] = extern + tekort
+            elif not Instellingen.voor(self.organisatie).blokkeer_tekort:
+                self.waarschuwing = (f'Let op, overboeking: van {artikel} zijn er maar {max(vrij, 0)} uit eigen '
+                                     f'voorraad beschikbaar (nodig: {eigen}).')
+            else:
+                raise forms.ValidationError(
+                    f'Van {artikel} zijn er in deze periode maar {max(vrij, 0)} uit eigen voorraad beschikbaar '
+                    f'(nodig: {eigen}). Vink "Tekort extern inhuren" aan om de overige {tekort} extern in te huren.')
+        return d
+
+
+class InhuurForm(forms.ModelForm):
+    class Meta:
+        model = Reservering
+        fields = ['inhuur_status', 'inhuur_leverancier', 'inhuur_referentie', 'inhuur_kost']
+
+
+class CrewForm(OrgModelForm):
+    negeer_conflict = forms.BooleanField(
+        label='Toch inplannen ondanks conflict', required=False,
+        help_text='Enkel aanvinken als je zeker bent (bv. korte overlap).')
+
+    class Meta:
+        model = CrewToewijzing
+        fields = ['medewerker', 'functie', 'start', 'einde', 'dagprijs', 'bevestigd', 'opmerking']
+        widgets = {'start': DatumTijdInput(), 'einde': DatumTijdInput()}
+
+    def __init__(self, *args, opdracht=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.opdracht = opdracht
+        self.fields['medewerker'].queryset = Medewerker.objects.filter(organisatie=self.organisatie, actief=True)
+        self.fields['medewerker'].required = False
+        if not self.instance.pk and opdracht:
+            self.initial.setdefault('start', timezone.localtime(opdracht.opbouw_start))
+            self.initial.setdefault('einde', timezone.localtime(opdracht.afbraak_einde))
+        # standaardprijzen voor de placeholder van het dagprijsveld (zie app.js)
+        standaard = {
+            'm': {str(m.pk): str(m.dagprijs) for m in self.fields['medewerker'].queryset if m.dagprijs},
+            'f': {str(f.pk): str(f.kostprijs) for f in self.fields['functie'].queryset if f.kostprijs},
+        }
+        self.fields['dagprijs'].widget.attrs['data-standaard'] = json.dumps(standaard)
+
+    def clean(self):
+        d = super().clean()
+        m, s, e = d.get('medewerker'), d.get('start'), d.get('einde')
+        if s and e and e <= s:
+            self.add_error('einde', 'Het einde moet na de start liggen.')
+            return d
+        if m and s and e and not d.get('negeer_conflict'):
+            conflicten = m.conflicten(s, e, exclude_toewijzing=self.instance if self.instance.pk else None)
+            if conflicten:
+                raise forms.ValidationError(conflicten)
+        f = d.get('functie')
+        if m and f and m.functies.exists() and not m.functies.filter(pk=f.pk).exists():
+            self.add_error('functie', f'{m} heeft de functie "{f}" niet in zijn profiel.')
+        return d

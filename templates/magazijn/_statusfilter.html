@@ -1,0 +1,5 @@
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if open_knop %}<a href="?status=open" class="btn btn-sm {% if status == 'open' %}btn-primary{% else %}btn-dark{% endif %}">Openstaand</a>{% endif %}
+  {% for k, v in statussen %}<a href="?status={{ k }}" class="btn btn-sm {% if status == k %}btn-primary{% else %}btn-dark{% endif %}">{{ v }}</a>{% endfor %}
+  <a href="?status=" class="btn btn-sm {% if not status %}btn-primary{% else %}btn-dark{% endif %}">Alle</a>
+</div>

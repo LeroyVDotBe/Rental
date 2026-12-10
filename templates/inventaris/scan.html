@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block titel %}Scannen{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1><i class="bi bi-qr-code-scan text-groen"></i> Materiaal scannen</h1></div>
+<div class="card" style="max-width: 560px"><div class="card-body">
+  <p class="text-muted small">Scan een QR-code of barcode met een handscanner, houd een NFC/RFID-tag tegen de lezer, of gebruik de camera van je smartphone/tablet. Je kan ook een serienummer typen.</p>
+  <form method="get" action="{% url 'scan_zoek' %}" id="scanform">
+    <div class="input-group input-group-lg">
+      <input class="form-control scan-input" name="code" id="scancode" value="{{ code }}" autofocus autocomplete="off" placeholder="Code, serienummer of tag">
+      <button class="btn btn-primary"><i class="bi bi-search"></i></button>
+    </div>
+  </form>
+  <button class="btn btn-dark mt-3" id="camknop"><i class="bi bi-camera"></i> Camera gebruiken</button>
+  <div id="camera-scanner" class="mt-3 d-none"></div>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+document.getElementById('camknop').addEventListener('click', () =>
+  SLScanner.start(document.getElementById('scancode'), document.getElementById('camera-scanner'),
+                  () => document.getElementById('scanform').submit()));
+</script>
+{% endblock %}

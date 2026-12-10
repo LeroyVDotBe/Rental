@@ -1,0 +1,138 @@
+{% load static %}<!DOCTYPE html>
+<html lang="nl-BE" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b1e22">
+  <title>{% block titel %}S&amp;L Rental Manager{% endblock %} · {{ org|default:"S&L" }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{% static 'css/app.css' %}" rel="stylesheet">
+  {% if inst.accent != '#3ecf74' %}<style>:root, [data-bs-theme=dark] { --sl-groen: {{ inst.accent }}; --sl-groen-donker: {{ inst.accent_donker }}; --sl-groen-zacht: rgba({{ inst.accent_rgb }}, .12); --bs-primary-rgb: {{ inst.accent_rgb }}; --bs-success-rgb: {{ inst.accent_rgb }}; --bs-link-color-rgb: {{ inst.accent_rgb }}; --bs-link-color: {{ inst.accent }}; --bs-focus-ring-color: rgba({{ inst.accent_rgb }}, .3); }</style>{% endif %}
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% with p=request.path %}
+<aside class="sl-sidebar">
+  <div class="sl-brand">
+    {% if org.logo %}<img src="{{ org.logo.url }}" alt="" class="sl-logo-img">{% else %}<div class="sl-logo">S&amp;L</div>{% endif %}
+    <div>
+      <div class="sl-brand-titel">{{ inst.app_naam|default:"Rental Manager" }}</div>
+      <div class="sl-brand-sub">{{ org|default:"" }}</div>
+    </div>
+  </div>
+  <nav class="sl-nav">
+    {% if rechten.dashboard %}
+    <a href="{% url 'dashboard' %}" class="{% if p == '/' %}actief{% endif %}"><i class="bi bi-speedometer2"></i>Dashboard</a>
+    {% endif %}
+    {% if rol == 'freelancer' %}
+    <a href="{% url 'planning:mijn' %}" class="{% if '/planning/mijn' in p %}actief{% endif %}"><i class="bi bi-person-badge"></i>Mijn planning</a>
+    {% endif %}
+    {% if rechten.planning %}
+    <div class="sl-sectie">Planning</div>
+    <a href="{% url 'planning:kalender' %}" class="{% if p == '/planning/' %}actief{% endif %}"><i class="bi bi-calendar3"></i>Kalender</a>
+    <a href="{% url 'planning:lijst' %}" class="{% if '/planning/opdrachten' in p %}actief{% endif %}"><i class="bi bi-briefcase"></i>Opdrachten</a>
+    {% if rol != 'freelancer' %}<a href="{% url 'planning:inhuur' %}" class="{% if '/planning/inhuur' in p %}actief{% endif %}"><i class="bi bi-truck"></i>Externe inhuur</a>{% endif %}
+    {% endif %}
+    {% if rechten.offertes %}
+    <a href="{% url 'offertes:lijst' %}" class="{% if '/offertes/' in p %}actief{% endif %}"><i class="bi bi-file-earmark-text"></i>Offertes</a>
+    {% endif %}
+    {% if rechten.klanten %}
+    <a href="{% url 'klanten:lijst' %}" class="{% if '/klanten/' in p %}actief{% endif %}"><i class="bi bi-building"></i>Klanten</a>
+    {% endif %}
+    {% if rechten.inventaris %}
+    <div class="sl-sectie">Materiaal</div>
+    <a href="{% url 'inventaris:artikelen' %}" class="{% if '/inventaris/' in p and 'keuring' not in p %}actief{% endif %}"><i class="bi bi-boxes"></i>Inventaris</a>
+    {% endif %}
+    {% if rechten.magazijn %}
+    <a href="{% url 'magazijn:overzicht' %}" class="{% if p == '/magazijn/' %}actief{% endif %}"><i class="bi bi-house-gear"></i>Magazijn</a>
+    <a href="{% url 'magazijn:bonnen' %}" class="{% if '/magazijn/bonnen' in p %}actief{% endif %}"><i class="bi bi-clipboard-check"></i>Uitleverbonnen</a>
+    {% if schrijfrechten.uitleverbonnen %}<a href="{% url 'magazijn:retour_scan' %}" class="{% if '/magazijn/retour' in p %}actief{% endif %}"><i class="bi bi-box-arrow-in-down"></i>Retour scannen</a>{% endif %}
+    <a href="{% url 'magazijn:schade' %}" class="{% if '/magazijn/schade' in p or '/magazijn/ontbrekend' in p %}actief{% endif %}"><i class="bi bi-exclamation-triangle"></i>Schade &amp; ontbrekend</a>
+    <a href="{% url 'magazijn:onderhoud' %}" class="{% if '/magazijn/onderhoud' in p or 'keuring' in p %}actief{% endif %}"><i class="bi bi-wrench-adjustable"></i>Onderhoud &amp; keuring</a>
+    <a href="{% url 'scan_zoek' %}" class="{% if '/scan/' in p %}actief{% endif %}"><i class="bi bi-qr-code-scan"></i>Scannen</a>
+    {% endif %}
+    {% if rechten.personeel or rechten.beschikbaarheid %}
+    <div class="sl-sectie">Personeel</div>
+    {% if rechten.personeel %}
+    <a href="{% url 'personeel:lijst' %}" class="{% if '/personeel/' in p and 'beschik' not in p and 'afwez' not in p %}actief{% endif %}"><i class="bi bi-people"></i>Medewerkers</a>
+    {% endif %}
+    <a href="{% url 'personeel:beschikbaarheid' %}" class="{% if 'beschikbaarheid' in p or 'afwezigheid' in p %}actief{% endif %}"><i class="bi bi-calendar-week"></i>Beschikbaarheid</a>
+    {% endif %}
+    {% if rechten.gebruikers %}
+    <div class="sl-sectie">Beheer</div>
+    <a href="{% url 'gebruikers' %}" class="{% if '/gebruikers/' in p %}actief{% endif %}"><i class="bi bi-person-gear"></i>Gebruikers</a>
+    {% if rechten.organisaties %}
+    <a href="{% url 'organisaties' %}" class="{% if '/organisaties/' in p %}actief{% endif %}"><i class="bi bi-diagram-3"></i>Organisaties</a>
+    {% endif %}
+    {% if rechten.instellingen %}
+    <a href="{% url 'instellingen:pagina' %}" class="{% if '/instellingen/' in p %}actief{% endif %}"><i class="bi bi-gear"></i>Instellingen</a>
+    {% endif %}
+    {% endif %}
+  </nav>
+  <div class="p-3 small text-muted border-top" style="border-color: var(--sl-border)!important">
+    Facturatie gebeurt in <strong>Octopus</strong>.
+  </div>
+</aside>
+<div class="sl-overlay"></div>
+{% endwith %}
+
+<div class="sl-main">
+  <header class="sl-topbar">
+    <button class="btn btn-dark d-lg-none" data-sl-menu aria-label="Menu"><i class="bi bi-list"></i></button>
+    <form class="sl-zoek d-none d-sm-block" action="{% url 'zoeken' %}">
+      <div class="input-group input-group-sm">
+        <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
+        <input class="form-control" name="q" placeholder="Zoek materiaal, klant, opdracht of scan een code…" value="{{ request.GET.q|default:'' }}">
+      </div>
+    </form>
+    <div class="ms-auto d-flex align-items-center gap-2">
+      {% if mijn_organisaties|length > 1 %}
+      <div class="dropdown">
+        <button class="btn btn-sm btn-dark dropdown-toggle" data-bs-toggle="dropdown">
+          <i class="bi bi-diagram-3 text-groen"></i> <span class="d-none d-md-inline">{{ org }}</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><h6 class="dropdown-header">Wissel van organisatie</h6></li>
+          {% for o in mijn_organisaties %}
+          <li>
+            <form method="post" action="{% url 'wissel_organisatie' o.pk %}">{% csrf_token %}
+              <button class="dropdown-item {% if o == org %}active{% endif %}">{{ o }}</button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% elif org %}
+      <span class="badge text-bg-dark border d-none d-md-inline">{{ org }}</span>
+      {% endif %}
+      <div class="dropdown">
+        <button class="btn btn-sm btn-dark dropdown-toggle" data-bs-toggle="dropdown">
+          <i class="bi bi-person-circle"></i> <span class="d-none d-md-inline">{{ user }}</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><span class="dropdown-item-text small text-muted">Rol: {{ rol|capfirst|default:"–" }}</span></li>
+          <li><a class="dropdown-item" href="{% url 'profiel' %}"><i class="bi bi-person"></i> Profiel &amp; wachtwoord</a></li>
+          {% if user.is_superuser %}<li><a class="dropdown-item" href="/django-admin/"><i class="bi bi-gear"></i> Technisch beheer</a></li>{% endif %}
+          <li><hr class="dropdown-divider"></li>
+          <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dropdown-item"><i class="bi bi-box-arrow-right"></i> Afmelden</button></form></li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <main class="sl-content">
+    {% for m in messages %}
+    <div class="alert alert-{{ m.tags|default:'info' }} alert-dismissible fade show py-2" role="alert">
+      {{ m }}<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% block inhoud %}{% endblock %}
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'js/app.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

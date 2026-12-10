@@ -1,0 +1,97 @@
+{% extends 'base.html' %}{% load sl humanize %}
+{% block titel %}Instellingen{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><h1>Instellingen</h1>
+    <div class="small text-muted mt-1">Voor <strong>{{ org }}</strong>. Elke organisatie heeft haar eigen instellingen; wissel bovenaan van organisatie om een andere te configureren.</div></div>
+</div>
+
+<ul class="nav nav-tabs instellingen-tabs mb-3 flex-nowrap overflow-auto">
+  {% for k, icoon, label in tabs %}<li class="nav-item"><a class="nav-link {% if tab == k %}active{% endif %}" href="?tab={{ k }}"><i class="bi bi-{{ icoon }}"></i> {{ label }}{% if k == 'systeem' %} <span class="badge text-bg-warning">superadmin</span>{% endif %}</a></li>{% endfor %}
+</ul>
+
+{% if tab == 'bedrijf' %}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <p class="small text-muted">Deze gegevens en het logo verschijnen op offertes en uitleverbonnen. De prefixen bepalen de nummering (bv. OF-2026-0001).</p>
+  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger py-2">{% for f in form.non_field_errors %}<div>{{ f }}</div>{% endfor %}</div>{% endif %}
+    <div class="row g-3">{% for veld in form %}{% include 'core/_veld.html' %}{% endfor %}</div>
+    <button class="btn btn-primary mt-4"><i class="bi bi-check-lg"></i> Opslaan</button>
+  </form>
+</div></div>
+
+{% elif tab == 'werking' %}
+<form method="post" novalidate style="max-width:980px">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{% for f in form.non_field_errors %}<div>{{ f }}</div>{% endfor %}</div>{% endif %}
+  {% for titel, icoon, velden in form.groepen %}
+  <div class="card mb-3"><div class="card-header"><i class="bi bi-{{ icoon }}"></i> {{ titel }}</div><div class="card-body">
+    <div class="row g-3">{% for veld in velden %}{% include 'core/_veld.html' %}{% endfor %}</div>
+    {% if titel == 'Planning' %}<div class="form-text mt-2"><i class="bi bi-info-circle"></i> Bij "enkel waarschuwen" kan je toch reserveren als er te weinig eigen materiaal is. Het tekort blijft als overboeking op het dashboard staan. "Tekort extern inhuren" werkt in beide gevallen.</div>{% endif %}
+  </div></div>
+  {% endfor %}
+  <div class="d-flex gap-2 mb-4"><button class="btn btn-primary"><i class="bi bi-check-lg"></i> Opslaan</button>
+    <span class="small text-muted align-self-center">Laatst gewijzigd {{ inst.gewijzigd|date:"d/m/Y H:i"|default:"–" }}</span></div>
+</form>
+
+{% elif tab == 'lijsten' %}
+<div class="row g-3" style="max-width:980px">
+  {% for titel, icoon, url, aantal, uitleg in lijsten %}
+  <div class="col-md-6"><a href="{{ url }}" class="card tegel text-reset">
+    <div class="tegel-icoon groen"><i class="bi bi-{{ icoon }}"></i></div>
+    <div><div class="fw-semibold">{{ titel }} <span class="badge text-bg-dark border ms-1">{{ aantal }}</span></div><div class="tegel-label">{{ uitleg }}</div></div></a></div>
+  {% endfor %}
+</div>
+
+{% elif tab == 'export' %}
+<div class="card" style="max-width:980px"><div class="card-body">
+  <p class="small text-muted">CSV-bestanden (puntkomma als scheidingsteken) die je rechtstreeks in Excel opent of gebruikt om gegevens in Octopus te importeren. Enkel gegevens van {{ org }}.</p>
+  <div class="list-group">
+    {% for k, label, icoon, aantal in exports %}
+    <a href="{% url 'instellingen:export' k %}" class="list-group-item list-group-item-action d-flex align-items-center gap-2">
+      <i class="bi bi-{{ icoon }} text-groen"></i> {{ label }} <span class="text-muted small">({{ aantal }})</span>
+      <span class="ms-auto small"><i class="bi bi-download"></i> CSV</span></a>
+    {% endfor %}
+  </div>
+</div></div>
+
+{% elif tab == 'systeem' %}
+<div class="row g-3">
+  <div class="col-xl-6">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-shield-check"></i> Veiligheid &amp; productie</div>
+      <ul class="list-group list-group-flush small">
+        {% for ok, titel, uitleg in controles %}<li class="list-group-item d-flex gap-2">
+          {% if ok %}<i class="bi bi-check-circle-fill text-groen"></i>{% else %}<i class="bi bi-exclamation-triangle-fill text-warning"></i>{% endif %}
+          <div><div class="{% if not ok %}fw-semibold{% endif %}">{{ titel }}</div>{% if not ok %}<div class="text-muted">{{ uitleg }}</div>{% endif %}</div></li>{% endfor %}
+      </ul></div>
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-database"></i> Database &amp; back-up</div><div class="card-body small">
+      <dl class="dl-grid">
+        <dt>Database</dt><dd>{{ db_engine }}{% if db_grootte %} · {{ db_grootte|filesizeformat }}{% endif %}</dd>
+        <dt>Django</dt><dd>{{ django_versie }}</dd>
+        <dt>Python</dt><dd>{{ python_versie }}</dd>
+        <dt>Actieve gebruikers</dt><dd>{{ n_gebruikers }}</dd>
+      </dl>
+      {% if is_sqlite %}<a href="{% url 'instellingen:backup' %}" class="btn btn-primary btn-sm"><i class="bi bi-download"></i> Back-up downloaden</a>
+      <div class="form-text">Volledige kopie van de database met <strong>alle</strong> organisaties. Bewaar ze veilig: ze bevat klant- en personeelsgegevens. Terugzetten: vervang <code>db.sqlite3</code> door de back-up terwijl de server gestopt is.</div>{% endif %}
+    </div></div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card mb-3"><div class="card-header d-flex"><span><i class="bi bi-diagram-3"></i> Organisaties</span>
+      <a href="{% url 'organisatie_nieuw' %}" class="ms-auto small"><i class="bi bi-plus-lg"></i> Nieuwe organisatie</a></div>
+      <ul class="list-group list-group-flush small">
+        {% for o in organisaties %}<li class="list-group-item d-flex align-items-center gap-2">
+          <span class="kleurstaal" style="background:{% if o.instellingen %}{{ o.instellingen.accentkleur }}{% else %}#3ecf74{% endif %}"></span>
+          <span class="{% if not o.actief %}text-muted text-decoration-line-through{% endif %}">{{ o.naam }}</span>
+          {% if o == org %}<span class="badge text-bg-success">huidige</span>{% endif %}
+          <a href="{% url 'organisatie_wijzig' o.pk %}" class="ms-auto btn btn-sm btn-dark py-0"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{% url 'instellingen:organisatie_actief' o.pk %}" {% if o.actief %}data-bevestig="{{ o.naam }} deactiveren? Niemand kan er dan nog in werken; de gegevens blijven bewaard."{% endif %}>{% csrf_token %}
+            <button class="btn btn-sm py-0 {% if o.actief %}btn-dark{% else %}btn-outline-primary{% endif %}">{% if o.actief %}Deactiveren{% else %}Activeren{% endif %}</button></form>
+        </li>{% endfor %}
+      </ul></div>
+    <div class="card"><div class="card-header"><i class="bi bi-tools"></i> Geavanceerd</div><div class="card-body small">
+      <p class="mb-2">Het technisch beheer (Django-admin) geeft rechtstreeks toegang tot alle tabellen van alle organisaties. Enkel gebruiken als je weet wat je doet.</p>
+      <a href="/django-admin/" class="btn btn-sm btn-dark"><i class="bi bi-box-arrow-up-right"></i> Technisch beheer openen</a>
+    </div></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

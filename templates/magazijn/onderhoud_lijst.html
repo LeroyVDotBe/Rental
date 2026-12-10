@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Onderhoud{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Schade &amp; onderhoud</h1>
+  <div class="acties">{% if schrijfrechten.magazijn %}<a href="{% url 'magazijn:onderhoud_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Onderhoud plannen</a>{% endif %}</div></div>
+{% include 'magazijn/_tabs.html' with actief='onderhoud' %}
+{% include 'magazijn/_statusfilter.html' with open_knop=True %}
+<div class="card"><div class="table-responsive"><table class="table table-hover">
+  <thead><tr><th>Gepland</th><th>Soort</th><th>Materiaal</th><th class="d-none d-md-table-cell">Omschrijving</th><th>Status</th><th class="d-none d-md-table-cell">Uitgevoerd</th><th class="text-end">Kosten</th></tr></thead>
+  <tbody>{% for o in object_list %}<tr data-href="{% url 'magazijn:onderhoud_wijzig' o.pk %}">
+    <td class="small {% if o.status == 'gepland' and o.gepland_op < vandaag %}text-danger fw-semibold{% endif %}">{{ o.gepland_op|date:"d/m/Y" }}</td><td>{{ o.get_soort_display }}</td>
+    <td>{{ o.artikel }}{% if o.toestel %}<div class="small text-muted">S/N {{ o.toestel.serienummer|default:o.toestel.code }}</div>{% endif %}</td>
+    <td class="d-none d-md-table-cell small">{{ o.omschrijving|truncatechars:70 }}</td><td>{% status_badge o %}</td>
+    <td class="d-none d-md-table-cell small">{{ o.uitgevoerd_op|date:"d/m/Y"|default:"" }} {{ o.uitgevoerd_door }}</td><td class="text-end">{{ o.kosten|euro }}</td></tr>
+  {% empty %}<tr><td colspan="7" class="leeg"><i class="bi bi-wrench"></i>Geen onderhoud.</td></tr>{% endfor %}</tbody></table></div>
+  {% include 'core/_paginering.html' %}</div>
+<p class="small text-muted mt-2">Een uitgevoerde <em>keuring</em> zet automatisch de datum van de laatste en volgende keuring op het toestel (volgens het keuringsinterval van het artikel).</p>
+{% endblock %}

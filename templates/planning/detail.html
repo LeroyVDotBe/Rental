@@ -1,0 +1,170 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}{{ o }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'planning:lijst' %}">Opdrachten</a> / {{ o.nummer }}</div>
+    <h1>{{ o.titel }} {% status_badge o %}</h1>
+    <div class="small text-muted mt-1">{% if o.type == 'crew' %}<i class="bi bi-people"></i>{% else %}<i class="bi bi-box-arrow-up-right"></i>{% endif %} {{ o.get_type_display }}
+      {% if not freelancer %}· <a href="{{ o.klant.get_absolute_url }}">{{ o.klant }}</a>{% else %}· {{ o.klant }}{% endif %}</div></div>
+  {% if kan_schrijven or kan_bonnen %}
+  <div class="acties">
+    {% if kan_bonnen and totaal_buiten %}<a href="{% url 'magazijn:retour_scan' %}?opdracht={{ o.pk }}" class="btn btn-primary"><i class="bi bi-box-arrow-in-down"></i> Retour scannen</a>{% endif %}
+    {% if kan_bonnen and o.is_actief and totaal_te_leveren %}<a href="{% url 'magazijn:bon_nieuw' o.pk %}" class="btn {% if totaal_buiten %}btn-dark{% else %}btn-primary{% endif %}"><i class="bi bi-clipboard-plus"></i> Uitleverbon</a>{% endif %}
+    {% if kan_schrijven and o.status == 'lopend' or kan_schrijven and o.status == 'bevestigd' %}
+    <form method="post" action="{% url 'planning:opdracht_status' o.pk %}" {% if totaal_buiten %}data-bevestig="Er staat nog {{ totaal_buiten|getal }} stuk(s) materiaal buiten. Toch afronden?"{% endif %}>{% csrf_token %}
+      <input type="hidden" name="status" value="afgerond"><button class="btn {% if totaal_buiten %}btn-dark{% else %}btn-primary{% endif %}"><i class="bi bi-flag"></i> Afronden</button></form>
+    {% endif %}
+    {% if kan_schrijven %}
+    <a href="{% url 'planning:opdracht_wijzig' o.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>
+    <div class="dropdown">
+      <button class="btn btn-dark dropdown-toggle" data-bs-toggle="dropdown">Status</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        {% for k, v in statussen %}<li><form method="post" action="{% url 'planning:opdracht_status' o.pk %}">{% csrf_token %}<input type="hidden" name="status" value="{{ k }}">
+          <button class="dropdown-item {% if o.status == k %}active{% endif %}">{{ v }}</button></form></li>{% endfor %}
+        <li><hr class="dropdown-divider"></li>
+        <li><form method="post" action="{% url 'planning:opdracht_kopieer' o.pk %}">{% csrf_token %}<button class="dropdown-item"><i class="bi bi-copy"></i> Kopiëren</button></form></li>
+        <li><a class="dropdown-item text-danger" href="{% url 'planning:opdracht_verwijder' o.pk %}"><i class="bi bi-trash3"></i> Verwijderen</a></li>
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-4">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-clock"></i> Timing &amp; locatie</div><div class="card-body">
+      <dl class="dl-grid small">
+        <dt>{% if o.type == 'verhuur' %}Ophaling{% else %}Start opbouw{% endif %}</dt><dd>{{ o.opbouw_start|date:"D d/m/Y H:i" }}</dd>
+        {% if o.event_start %}<dt>Evenement</dt><dd>{{ o.event_start|date:"D d/m H:i" }} → {{ o.event_einde|date:"D d/m H:i" }}</dd>{% endif %}
+        <dt>{% if o.type == 'verhuur' %}Terugbrengen{% else %}Einde afbraak{% endif %}</dt><dd>{{ o.afbraak_einde|date:"D d/m/Y H:i" }}</dd>
+        <dt>Locatie</dt><dd>{{ o.locatie_naam|default:"–" }}{% if o.locatie_adres %}<br>{{ o.locatie_adres }} <a href="https://maps.google.com/?q={{ o.locatie_adres|urlencode }}" target="_blank"><i class="bi bi-map"></i></a>{% endif %}</dd>
+        {% if o.contactpersoon %}<dt>Contact</dt><dd>{{ o.contactpersoon.naam }}{% if o.contactpersoon.telefoon %}<br><a href="tel:{{ o.contactpersoon.telefoon }}">{{ o.contactpersoon.telefoon }}</a>{% endif %}</dd>{% endif %}
+        {% if o.projectleider %}<dt>Projectleider</dt><dd>{{ o.projectleider }}</dd>{% endif %}
+        {% if not freelancer %}
+        <dt>Facturatie</dt><dd>{% status_badge o 'facturatie' %} {% if o.octopus_factuurnummer %}<span class="small">Octopus {{ o.octopus_factuurnummer }}</span>{% endif %}</dd>
+        {% if offerte %}<dt>Offerte</dt><dd><a href="{{ offerte.get_absolute_url }}">{{ offerte.nummer }}</a> ({{ offerte.totaal_excl|euro }} excl.)</dd>{% endif %}
+        {% endif %}
+      </dl>
+      {% if o.opmerkingen %}<div class="small mt-3 p-2 rounded" style="background:var(--sl-surface-2)">{{ o.opmerkingen|linebreaksbr }}</div>{% endif %}
+      {% if o.interne_notities and not freelancer %}<div class="small mt-2 text-muted"><i class="bi bi-lock"></i> {{ o.interne_notities|linebreaksbr }}</div>{% endif %}
+    </div></div>
+
+    <div class="card mb-3" id="bonnen"><div class="card-header d-flex"><span><i class="bi bi-clipboard-check"></i> Uitleverbonnen</span>
+      {% if kan_bonnen %}<a href="{% url 'magazijn:bon_nieuw' o.pk %}" class="ms-auto small"><i class="bi bi-plus-lg"></i> Nieuw</a>{% endif %}</div>
+      <ul class="list-group list-group-flush">
+      {% for b in bonnen %}<a href="{{ b.get_absolute_url }}" class="list-group-item list-group-item-action d-flex justify-content-between small">
+        <span><span class="fw-semibold">{{ b.nummer }}</span> {{ b.omschrijving }}<br><span class="text-muted">{{ b.datum_uit|date:"d/m H:i" }}{% if b.getekend_op %} · <i class="bi bi-pen text-groen"></i> getekend{% endif %}</span></span>{% status_badge b %}</a>
+      {% empty %}<li class="list-group-item small text-muted">Nog geen uitleverbonnen.</li>{% endfor %}
+      </ul></div>
+
+    {% if buiten %}
+    <div class="card mb-3 border-warning"><div class="card-header"><i class="bi bi-truck"></i> Nog buiten ({{ totaal_buiten|getal }} st.)</div>
+      <ul class="list-group list-group-flush small">{% for r in buiten %}<li class="list-group-item d-flex justify-content-between"><span>{{ r.buiten|getal }} × {{ r.toestel|default:r.artikel }}{% if r.extern %} <span class="badge text-bg-info">extern</span>{% endif %}</span><a href="{{ r.bon.get_absolute_url }}">{{ r.bon.nummer }}</a></li>{% endfor %}</ul>
+      {% if kan_bonnen %}<div class="card-body d-flex flex-wrap gap-2">
+        <a href="{% url 'magazijn:retour_scan' %}?opdracht={{ o.pk }}" class="btn btn-sm btn-primary"><i class="bi bi-upc-scan"></i> Retour scannen</a>
+        <form method="post" action="{% url 'magazijn:opdracht_alles_retour' o.pk %}" data-bevestig="Al het materiaal dat nog buiten staat als 'terug in orde' boeken?">{% csrf_token %}
+          <button class="btn btn-sm btn-outline-primary"><i class="bi bi-check2-all"></i> Alles is binnen</button></form>
+      </div>{% endif %}</div>
+    {% endif %}
+
+    {% if schade or ontbrekend %}
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-exclamation-triangle"></i> Schade &amp; ontbrekend</div>
+      <ul class="list-group list-group-flush small">
+        {% for s in schade %}<a href="{% url 'magazijn:schade_wijzig' s.pk %}" class="list-group-item list-group-item-action">{% status_badge s %} Schade: {{ s.aantal }} × {{ s.toestel|default:s.artikel }}</a>{% endfor %}
+        {% for s in ontbrekend %}<a href="{% url 'magazijn:ontbrekend_wijzig' s.pk %}" class="list-group-item list-group-item-action">{% status_badge s %} Ontbrekend: {{ s.aantal }} × {{ s.toestel|default:s.artikel }}</a>{% endfor %}
+      </ul></div>
+    {% endif %}
+  </div>
+
+  <div class="col-xl-8">
+    <div class="card mb-3" id="materiaal"><div class="card-header d-flex align-items-center"><span><i class="bi bi-boxes"></i> Materiaal</span>
+      <span class="ms-auto small text-muted">{{ n_reserveringen }} artikel(en){% if totaal_te_leveren %} · <span class="text-warning">{{ totaal_te_leveren|getal }} st. nog uit te leveren</span>{% endif %}{% if totaal_buiten %} · <span class="text-info">{{ totaal_buiten|getal }} st. buiten</span>{% endif %}</span></div>
+      {% if kan_schrijven and o.status != 'afgerond' and o.status != 'geannuleerd' %}
+      <div class="card-body border-bottom" style="border-color:var(--sl-border)!important">
+        <form method="post" action="{% url 'planning:reservering_nieuw' o.pk %}" class="row g-2 align-items-end">{% csrf_token %}
+          <div class="col-md-6"><label class="form-label small">Artikel</label>{{ res_form.artikel }}</div>
+          <div class="col-4 col-md-2"><label class="form-label small">Aantal</label>{{ res_form.aantal }}</div>
+          <div class="col-8 col-md-4 d-flex gap-2 align-items-end"><button class="btn btn-primary flex-fill"><i class="bi bi-plus-lg"></i> Reserveren</button></div>
+          <div class="col-12 small" id="besch-info"></div>
+          <div class="col-12 d-none" id="extern-keuze"><div class="form-check">
+            <input type="checkbox" class="form-check-input" name="tekort_extern" id="id_tekort_extern">
+            <label class="form-check-label small" for="id_tekort_extern">Tekort van <strong id="tekort-aantal"></strong> extern inhuren (komt op de <a href="{% url 'planning:inhuur' %}">inhuurlijst</a>)</label></div></div>
+        </form>
+      </div>
+      {% endif %}
+      <div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Artikel</th><th class="text-end">Nodig</th><th class="text-end" title="Uitgegeven met uitleverbonnen">Uitgeleverd</th><th class="text-end" title="Teruggekomen">Terug</th><th class="text-end">Buiten</th><th>Status</th>{% if kan_schrijven %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+        {% regroup materiaal by artikel.categorie as per_cat %}
+        {% for groep in per_cat %}
+          <tr><td colspan="7" class="small text-muted pt-3"><i class="bi bi-{{ groep.grouper.icoon }}"></i> {{ groep.grouper }}</td></tr>
+          {% for x in groep.list %}{% with r=x.reservering %}
+          <tr><td>{% if freelancer %}{{ x.artikel }}{% else %}<a href="{{ x.artikel.get_absolute_url }}">{{ x.artikel }}</a>{% endif %}
+              {% if r.opmerking %}<div class="small text-muted">{{ r.opmerking }}</div>{% endif %}
+              {% if r.aantal_extern %}<div class="small"><span class="badge text-bg-info">{{ r.aantal_extern }} extern</span> {% status_badge r 'inhuur_status' %}{% if r.inhuur_leverancier %} <span class="text-muted">{{ r.inhuur_leverancier }}</span>{% endif %}</div>{% endif %}
+              {% if not r %}<div class="small text-muted">Niet gereserveerd, wel meegegeven</div>{% endif %}</td>
+            <td class="text-end">{% if r %}{{ x.gereserveerd }}{% if x.artikel.is_verbruik %} <span class="small text-muted">{{ x.artikel.eenheid }}</span>{% endif %}{% else %}–{% endif %}</td>
+            <td class="text-end {% if r and x.uitgeleverd >= x.gereserveerd %}text-groen{% elif x.uitgeleverd %}text-warning{% else %}text-muted{% endif %}">{{ x.uitgeleverd|getal }}{% if x.concept %}<div class="small text-muted" title="Op een conceptbon">+{{ x.concept|getal }} klaar</div>{% endif %}</td>
+            <td class="text-end">{% if x.artikel.is_verbruik %}<span class="small text-muted">verbruik</span>{% else %}{{ x.terug|getal }}{% if x.ontbrekend %}<div class="small text-danger">{{ x.ontbrekend|getal }} ontbr.</div>{% endif %}{% endif %}</td>
+            <td class="text-end fw-semibold {% if x.buiten %}text-info{% endif %}">{% if x.buiten %}{{ x.buiten|getal }}{% else %}<span class="text-muted fw-normal">–</span>{% endif %}</td>
+            <td>{% if x.tekort %}<span class="badge text-bg-danger"><i class="bi bi-exclamation-octagon"></i> Tekort – {{ x.vrij }} vrij</span>
+                {% elif x.uitgeleverd and not x.buiten and x.uitgeleverd >= x.gereserveerd and not x.artikel.is_verbruik %}<span class="badge text-bg-secondary"><i class="bi bi-box-arrow-in-down"></i> Terug</span>
+                {% elif x.buiten %}<span class="badge text-bg-info"><i class="bi bi-truck"></i> Buiten</span>
+                {% elif x.nog_te_leveren and o.is_actief %}<span class="badge text-bg-success"><i class="bi bi-check-lg"></i> Gereserveerd</span>
+                {% else %}<span class="text-muted small">–</span>{% endif %}</td>
+            {% if kan_schrijven %}<td class="text-end text-nowrap">{% if r %}
+              <a href="{% url 'planning:reservering_wijzig' r.pk %}" class="btn btn-sm btn-dark" title="Wijzigen (ook extern deel)"><i class="bi bi-pencil"></i></a>
+              <form method="post" action="{% url 'planning:reservering_verwijder' r.pk %}" class="d-inline" data-bevestig="Reservering verwijderen?">{% csrf_token %}<button class="btn btn-sm btn-dark"><i class="bi bi-x-lg"></i></button></form>{% endif %}</td>{% endif %}
+          </tr>
+          {% endwith %}{% endfor %}
+        {% empty %}<tr><td colspan="7" class="leeg"><i class="bi bi-box-seam"></i>Nog geen materiaal gereserveerd.</td></tr>{% endfor %}
+        </tbody></table></div></div>
+
+    <div class="card" id="crew"><div class="card-header d-flex"><span><i class="bi bi-people"></i> Crew</span>
+      {% if kan_schrijven %}<a href="{% url 'planning:crew_nieuw' o.pk %}" class="ms-auto small"><i class="bi bi-plus-lg"></i> Crew toevoegen</a>{% endif %}</div>
+      <div class="table-responsive"><table class="table table-hover">
+        <thead><tr><th>Wie</th><th>Functie</th><th>Wanneer</th><th>Bevestigd</th>{% if toon_kost %}<th class="text-end">Kost</th>{% endif %}<th></th></tr></thead>
+        <tbody>{% for t in toewijzingen %}
+          <tr><td>{% if t.medewerker %}{{ t.medewerker }}{% if t.medewerker.telefoon %}<div class="small"><a href="tel:{{ t.medewerker.telefoon }}">{{ t.medewerker.telefoon }}</a></div>{% endif %}{% else %}<span class="badge text-bg-warning">Open positie</span>{% endif %}
+            {% for c in t.c_conflicten %}<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> {{ c }}</div>{% endfor %}</td>
+            <td>{{ t.functie|default:"–" }}{% if t.opmerking %}<div class="small text-muted">{{ t.opmerking }}</div>{% endif %}</td>
+            <td class="small text-nowrap">{{ t.start|date:"D d/m H:i" }}<br>→ {{ t.einde|date:"D d/m H:i" }}</td>
+            <td>{% if t.bevestigd %}<i class="bi bi-check-circle-fill text-groen"></i>{% elif t.medewerker %}<i class="bi bi-hourglass-split text-warning"></i>{% endif %}</td>
+            {% if toon_kost %}<td class="text-end">{{ t.kost|euro }}</td>{% endif %}
+            <td class="text-end text-nowrap">
+              {% if not t.bevestigd and t.medewerker and t.medewerker.gebruiker == user %}<form method="post" action="{% url 'planning:crew_bevestig' t.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-primary">Bevestigen</button></form>{% endif %}
+              {% if kan_schrijven %}<a href="{% url 'planning:crew_wijzig' o.pk t.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-pencil"></i></a>
+              <form method="post" action="{% url 'planning:crew_verwijder' t.pk %}" class="d-inline" data-bevestig="Crewlid verwijderen?">{% csrf_token %}<button class="btn btn-sm btn-dark"><i class="bi bi-x-lg"></i></button></form>{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="6" class="leeg">{% if o.type == 'verhuur' %}Losse verhuur – geen crew nodig.{% else %}Nog geen crew ingepland.{% endif %}</td></tr>{% endfor %}</tbody>
+        {% if toon_kost and toewijzingen %}<tfoot><tr><td colspan="4" class="text-end text-muted">Totale crewkost</td><td class="text-end fw-semibold">{{ o.crew_kost|euro }}</td><td></td></tr></tfoot>{% endif %}
+      </table></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const sel = document.getElementById('id_artikel'), info = document.getElementById('besch-info');
+  const aantal = document.getElementById('id_aantal'), keuze = document.getElementById('extern-keuze');
+  if (!sel) return;
+  let vrij = null, verbruik = false;
+  const toon = () => {
+    const n = parseInt(aantal.value || '0', 10), tekort = vrij === null ? 0 : n - Math.max(vrij, 0);
+    keuze.classList.toggle('d-none', !(tekort > 0) || verbruik);
+    document.getElementById('tekort-aantal').textContent = tekort;
+    if (!(tekort > 0)) document.getElementById('id_tekort_extern').checked = false;
+  };
+  sel.addEventListener('change', async () => {
+    info.textContent = ''; vrij = null; toon();
+    if (!sel.value) return;
+    const r = await fetch(`{% url 'planning:beschikbaar_json' %}?artikel=${sel.value}&opdracht={{ o.pk }}`);
+    const d = await r.json();
+    vrij = d.beschikbaar; verbruik = d.verbruik;
+    info.innerHTML = `<i class="bi bi-info-circle"></i> Nog <strong class="${d.beschikbaar > 0 ? 'text-groen' : 'text-danger'}">${d.beschikbaar}</strong> ${d.eenheid} uit eigen voorraad vrij in deze periode (inzetbaar totaal: ${d.totaal}).`;
+    toon();
+  });
+  aantal.addEventListener('input', toon);
+})();
+</script>
+{% endblock %}

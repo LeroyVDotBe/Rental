@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block titel %}Verwijderen{% endblock %}
+{% block inhoud %}
+<div class="card mx-auto" style="max-width: 560px">
+  <div class="card-body p-4 text-center">
+    <i class="bi bi-trash3 text-danger" style="font-size: 2.5rem"></i>
+    <h1 class="h4 mt-2">Verwijderen?</h1>
+    <p class="text-muted">Ben je zeker dat je <strong class="text-light">{{ object }}</strong> wil verwijderen? Dit kan niet ongedaan gemaakt worden.</p>
+    <form method="post">{% csrf_token %}
+      <button class="btn btn-danger">Ja, verwijderen</button>
+      <a href="javascript:history.back()" class="btn btn-dark">Annuleren</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

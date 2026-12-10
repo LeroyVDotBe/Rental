@@ -1,0 +1,20 @@
+{% load sl %}
+{% if veld.is_hidden %}{{ veld }}{% else %}
+<div class="{% if veld|breed %}col-12{% else %}col-md-6{% endif %}">
+  {% if veld|veldtype == 'CheckboxInput' %}
+  <div class="form-check form-switch mt-md-4 pt-md-1">
+    {{ veld }} <label class="form-check-label" for="{{ veld.id_for_label }}">{{ veld.label }}</label>
+  </div>
+  {% elif veld|veldtype == 'CheckboxSelectMultiple' %}
+  <label class="form-label">{{ veld.label }}</label>
+  <div class="d-flex flex-wrap gap-3">
+    {% for c in veld %}<div class="form-check">{{ c.tag }} <label class="form-check-label" for="{{ c.id_for_label }}">{{ c.choice_label }}</label></div>{% endfor %}
+  </div>
+  {% else %}
+  <label class="form-label" for="{{ veld.id_for_label }}">{{ veld.label }}{% if veld.field.required %} <span class="text-groen">*</span>{% endif %}</label>
+  {{ veld }}
+  {% endif %}
+  {% if veld.help_text %}<div class="form-text">{{ veld.help_text|safe }}</div>{% endif %}
+  {% for f in veld.errors %}<div class="text-danger small">{{ f }}</div>{% endfor %}
+</div>
+{% endif %}

@@ -1,0 +1,64 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Offerte {{ o.nummer }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'offertes:lijst' %}">Offertes</a> / {{ o.nummer }}</div>
+    <h1>{{ o.titel }} {% status_badge o %}{% if o.verlopen %} <span class="badge text-bg-danger">Verlopen</span>{% endif %}</h1>
+    <div class="small text-muted mt-1"><a href="{{ o.klant.get_absolute_url }}">{{ o.klant }}</a> · {{ o.datum|date:"d/m/Y" }} · geldig tot {{ o.geldig_tot|date:"d/m/Y" }}</div></div>
+  <div class="acties">
+    <a href="{% url 'offertes:pdf' o.pk %}" target="_blank" class="btn btn-dark"><i class="bi bi-filetype-pdf"></i> PDF</a>
+    {% if schrijfrechten.offertes %}
+      {% if o.opdracht %}<a href="{{ o.opdracht.get_absolute_url }}" class="btn btn-outline-primary"><i class="bi bi-briefcase"></i> Opdracht {{ o.opdracht.nummer }}</a>
+      {% elif o.status != 'geweigerd' %}<form method="post" action="{% url 'offertes:omzetten' o.pk %}" data-bevestig="Offerte omzetten naar een bevestigde opdracht? Het materiaal wordt gereserveerd.">{% csrf_token %}
+        <button class="btn btn-primary"><i class="bi bi-arrow-right-circle"></i> Omzetten naar opdracht</button></form>{% endif %}
+      <a href="{% url 'offertes:wijzig' o.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>
+      <div class="dropdown"><button class="btn btn-dark dropdown-toggle" data-bs-toggle="dropdown">Status</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          {% for k, v in statussen %}{% if k != 'omgezet' %}<li><form method="post" action="{% url 'offertes:status' o.pk %}">{% csrf_token %}<input type="hidden" name="status" value="{{ k }}"><button class="dropdown-item {% if o.status == k %}active{% endif %}">{{ v }}</button></form></li>{% endif %}{% endfor %}
+          <li><hr class="dropdown-divider"></li>
+          <li><form method="post" action="{% url 'offertes:dupliceer' o.pk %}">{% csrf_token %}<button class="dropdown-item"><i class="bi bi-copy"></i> Dupliceren</button></form></li>
+          <li><a class="dropdown-item text-danger" href="{% url 'offertes:verwijder' o.pk %}"><i class="bi bi-trash3"></i> Verwijderen</a></li>
+        </ul></div>
+    {% endif %}
+  </div>
+</div>
+{% if heeft_tekort %}<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> Niet al het materiaal is beschikbaar in de gevraagde periode. Zie de regels hieronder.</div>{% endif %}
+<div class="row g-3">
+  <div class="col-xl-8"><div class="card"><div class="table-responsive"><table class="table">
+    <thead><tr><th>Omschrijving</th><th class="text-end">Aantal</th><th class="text-end">Dagen</th><th class="text-end">Prijs</th><th class="text-end">Korting</th><th class="text-end">Btw</th><th class="text-end">Totaal</th></tr></thead>
+    <tbody>
+    {% regroup regels by get_soort_display as groepen %}
+    {% for g in groepen %}
+      <tr><td colspan="7" class="small text-muted pt-3 fw-semibold">{{ g.grouper }}</td></tr>
+      {% for r in g.list %}<tr><td>{{ r.omschrijving }}
+        {% if r.c_besch %}{% if r.c_besch.tekort %}<span class="badge text-bg-danger ms-1">Slechts {{ r.c_besch.vrij }} vrij</span>{% else %}<span class="badge text-bg-success ms-1" title="Beschikbaar in de periode">{{ r.c_besch.vrij }} vrij</span>{% endif %}{% endif %}</td>
+        <td class="text-end">{{ r.aantal|getal }}</td><td class="text-end">{{ r.dagen|getal }}</td><td class="text-end">{{ r.eenheidsprijs|euro }}</td>
+        <td class="text-end">{% if r.korting_pct %}{{ r.korting_pct|getal }}%{% endif %}</td><td class="text-end">{{ r.btw_pct|getal }}%</td><td class="text-end fw-semibold">{{ r.netto|euro }}</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="7" class="leeg">Nog geen regels.</td></tr>{% endfor %}
+    </tbody></table></div></div>
+    {% if o.inleiding or o.opmerkingen %}<div class="card mt-3"><div class="card-body small">{% if o.inleiding %}<p>{{ o.inleiding|linebreaksbr }}</p>{% endif %}{{ o.opmerkingen|linebreaksbr }}</div></div>{% endif %}
+  </div>
+  <div class="col-xl-4">
+    <div class="card mb-3"><div class="card-header"><i class="bi bi-calculator"></i> Totalen</div><div class="card-body">
+      <dl class="dl-grid totalen" style="grid-template-columns: 1fr auto">
+        {% for soort, bedrag in t.per_soort.items %}<dt>{{ soort }}</dt><dd class="text-end">{{ bedrag|euro }}</dd>{% endfor %}
+        <dt class="border-top pt-2">Subtotaal</dt><dd class="text-end border-top pt-2">{{ t.subtotaal|euro }}</dd>
+        {% if t.korting %}<dt>Korting {{ o.korting_pct|getal }}%</dt><dd class="text-end">- {{ t.korting|euro }}</dd>{% endif %}
+        <dt>Totaal excl. btw</dt><dd class="text-end fw-semibold">{{ t.excl|euro }}</dd>
+        {% for b in t.btw %}<dt>Btw {{ b.pct|getal }}% op {{ b.basis|euro }}</dt><dd class="text-end">{{ b.bedrag|euro }}</dd>{% endfor %}
+        <dt class="groot">Totaal incl. btw</dt><dd class="text-end groot">{{ t.incl|euro }}</dd>
+      </dl>
+      {% if o.klant.btw_vermelding %}<div class="small text-muted mt-2">{{ o.klant.btw_vermelding }}</div>{% endif %}
+    </div></div>
+    <div class="card"><div class="card-body"><dl class="dl-grid small">
+      <dt>Soort</dt><dd>{% if o.type == 'crew' %}Opdracht met crew{% else %}Losse verhuur{% endif %}</dd>
+      {% if o.contactpersoon %}<dt>Contact</dt><dd>{{ o.contactpersoon.naam }}</dd>{% endif %}
+      <dt>Locatie</dt><dd>{{ o.locatie_naam|default:"–" }} {{ o.locatie_adres }}</dd>
+      <dt>Periode</dt><dd>{% if o.opbouw_start %}{{ o.opbouw_start|date:"d/m/Y H:i" }} → {{ o.afbraak_einde|date:"d/m/Y H:i" }}{% else %}<span class="text-warning">Nog niet ingevuld</span>{% endif %}</dd>
+      {% if o.event_start %}<dt>Evenement</dt><dd>{{ o.event_start|date:"d/m H:i" }} → {{ o.event_einde|date:"d/m H:i" }}</dd>{% endif %}
+      <dt>Opgemaakt door</dt><dd>{{ o.opgemaakt_door|default:"–" }}</dd>
+      {% if o.octopus_nummer %}<dt>Octopus</dt><dd>{{ o.octopus_nummer }}</dd>{% endif %}
+    </dl></div></div>
+  </div>
+</div>
+{% endblock %}

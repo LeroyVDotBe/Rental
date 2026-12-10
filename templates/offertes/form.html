@@ -1,0 +1,166 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}{{ titel }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><div>{% if offerte %}<div class="kruimel"><a href="{% url 'offertes:lijst' %}">Offertes</a> / <a href="{{ offerte.get_absolute_url }}">{{ offerte.nummer }}</a></div>{% endif %}<h1>{{ titel }}</h1></div></div>
+<form method="post" id="offerteform" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+  {% if formset.non_form_errors %}<div class="alert alert-danger py-2">{{ formset.non_form_errors }}</div>{% endif %}
+  <div class="row g-3 mb-3">
+    <div class="col-xl-7"><div class="card h-100"><div class="card-header"><i class="bi bi-file-earmark-text"></i> Offerte</div><div class="card-body"><div class="row g-3">
+      {% with veld=form.titel %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.type %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.klant %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.contactpersoon %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.datum %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.geldig_tot %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.locatie_naam %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.locatie_adres %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.inleiding %}{% include 'core/_veld.html' %}{% endwith %}
+    </div></div></div></div>
+    <div class="col-xl-5"><div class="card h-100"><div class="card-header"><i class="bi bi-clock"></i> Periode (voor reservering)</div><div class="card-body"><div class="row g-3">
+      {% with veld=form.opbouw_start %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.afbraak_einde %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.event_start %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.event_einde %}{% include 'core/_veld.html' %}{% endwith %}
+      {% with veld=form.octopus_nummer %}{% include 'core/_veld.html' %}{% endwith %}
+      <div class="col-md-6"><label class="form-label">Verhuurdagen invullen</label>
+        <div class="input-group"><input type="number" class="form-control" id="alle-dagen" min="0" step="0.5" value="1"><button type="button" class="btn btn-dark" id="zet-dagen">Op alle regels</button></div></div>
+    </div></div></div></div>
+  </div>
+
+  <div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><span><i class="bi bi-list-ul"></i> Regels</span>
+    <div class="ms-auto d-flex flex-wrap gap-1">
+      <button type="button" class="btn btn-sm btn-dark" data-nieuw="materiaal"><i class="bi bi-boxes"></i> Materiaal</button>
+      <button type="button" class="btn btn-sm btn-dark" data-nieuw="verbruik"><i class="bi bi-droplet"></i> Verbruik</button>
+      <button type="button" class="btn btn-sm btn-dark" data-nieuw="personeel"><i class="bi bi-people"></i> Personeel</button>
+      <button type="button" class="btn btn-sm btn-dark" data-nieuw="transport"><i class="bi bi-truck"></i> Transport</button>
+      <button type="button" class="btn btn-sm btn-dark" data-nieuw="overige"><i class="bi bi-plus"></i> Overige</button>
+    </div></div>
+    {{ formset.management_form }}
+    <div class="table-responsive"><table class="table regels-tabel mb-0">
+      <thead><tr><th>Soort</th><th>Artikel / functie</th><th>Omschrijving</th><th class="text-end">Aantal</th><th class="text-end">Dagen</th><th class="text-end">Prijs</th><th class="text-end">Korting %</th><th>Btw</th><th class="text-end">Totaal</th><th></th></tr></thead>
+      <tbody id="regels">
+      {% for f in formset %}{% include 'offertes/_regel.html' %}{% endfor %}
+      </tbody>
+    </table></div>
+    <template id="leeg-regel">{% with f=formset.empty_form %}{% include 'offertes/_regel.html' %}{% endwith %}</template>
+    <div class="card-body border-top" style="border-color:var(--sl-border)!important">
+      <div class="row g-3">
+        <div class="col-lg-7"><div class="row g-3">{% with veld=form.opmerkingen %}{% include 'core/_veld.html' %}{% endwith %}</div></div>
+        <div class="col-lg-5">
+          <div class="row g-2 align-items-center mb-2"><div class="col"><label class="form-label mb-0" for="id_korting_pct">Globale korting (%)</label></div><div class="col-4">{{ form.korting_pct }}</div></div>
+          <dl class="dl-grid totalen" style="grid-template-columns: 1fr auto">
+            <dt>Subtotaal</dt><dd class="text-end" id="t-sub">€ 0,00</dd>
+            <dt>Korting</dt><dd class="text-end" id="t-korting">€ 0,00</dd>
+            <dt>Totaal excl. btw</dt><dd class="text-end fw-semibold" id="t-excl">€ 0,00</dd>
+            <dt id="t-btw-label">Btw</dt><dd class="text-end" id="t-btw">€ 0,00</dd>
+            <dt class="groot">Totaal incl. btw</dt><dd class="text-end groot" id="t-incl">€ 0,00</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2 mb-5"><button class="btn btn-primary"><i class="bi bi-check-lg"></i> Opslaan</button>
+    <button class="btn btn-outline-primary" name="bewaar_blijf" value="1">Opslaan &amp; verder werken</button>
+    <a href="{% if offerte %}{{ offerte.get_absolute_url }}{% else %}{% url 'offertes:lijst' %}{% endif %}" class="btn btn-dark">Annuleren</a></div>
+</form>
+{{ hulpdata|json_script:"hulpdata" }}
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('hulpdata').textContent);
+  const tbody = document.getElementById('regels');
+  const totaal = document.getElementById('id_regels-TOTAL_FORMS');
+  const tpl = document.getElementById('leeg-regel').innerHTML;
+  const fmt = n => '€ ' + n.toLocaleString('nl-BE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const num = v => parseFloat(String(v || '0').replace(',', '.')) || 0;
+  let standaardBtw = '21.0';
+
+  function veld(rij, naam) { return rij.querySelector(`[name$="-${naam}"]`); }
+
+  function toonVelden(rij) {
+    const s = veld(rij, 'soort').value;
+    veld(rij, 'artikel').classList.toggle('d-none', !(s === 'materiaal' || s === 'verbruik'));
+    veld(rij, 'functie').classList.toggle('d-none', s !== 'personeel');
+  }
+
+  function bereken() {
+    let sub = 0; const perBtw = {};
+    const k = num(document.getElementById('id_korting_pct').value);
+    tbody.querySelectorAll('tr.regel').forEach((rij, i) => {
+      const del = veld(rij, 'DELETE');
+      veld(rij, 'volgorde').value = i;
+      if (del && del.checked) { rij.querySelector('.regel-totaal').textContent = '–'; return; }
+      const netto = Math.round(num(veld(rij, 'aantal').value) * num(veld(rij, 'dagen').value) * num(veld(rij, 'eenheidsprijs').value)
+                    * (100 - num(veld(rij, 'korting_pct').value))) / 100;
+      rij.querySelector('.regel-totaal').textContent = fmt(netto);
+      sub += netto;
+      const b = veld(rij, 'btw_pct').value;
+      perBtw[b] = (perBtw[b] || 0) + netto * (100 - k) / 100;
+    });
+    const korting = Math.round(sub * k) / 100;
+    let btw = 0; const labels = [];
+    Object.entries(perBtw).forEach(([p, basis]) => { btw += Math.round(basis * num(p)) / 100; labels.push(num(p) + '%'); });
+    document.getElementById('t-sub').textContent = fmt(sub);
+    document.getElementById('t-korting').textContent = korting ? '- ' + fmt(korting) : fmt(0);
+    document.getElementById('t-excl').textContent = fmt(sub - korting);
+    document.getElementById('t-btw-label').textContent = 'Btw ' + labels.join(' / ');
+    document.getElementById('t-btw').textContent = fmt(btw);
+    document.getElementById('t-incl').textContent = fmt(sub - korting + btw);
+  }
+
+  function koppel(rij) {
+    toonVelden(rij);
+    veld(rij, 'soort').addEventListener('change', () => toonVelden(rij));
+    veld(rij, 'artikel').addEventListener('change', e => {
+      const a = data.artikelen[e.target.value]; if (!a) return;
+      veld(rij, 'omschrijving').value = a.naam; veld(rij, 'eenheidsprijs').value = a.prijs;
+      veld(rij, 'soort').value = a.soort; if (a.soort === 'verbruik') veld(rij, 'dagen').value = 1;
+      toonVelden(rij); bereken();
+    });
+    veld(rij, 'functie').addEventListener('change', e => {
+      const f = data.functies[e.target.value]; if (!f) return;
+      veld(rij, 'omschrijving').value = f.naam; veld(rij, 'eenheidsprijs').value = f.prijs; bereken();
+    });
+    rij.querySelectorAll('input, select').forEach(el => el.addEventListener('input', bereken));
+    const del = veld(rij, 'DELETE');
+    rij.querySelector('.regel-weg').addEventListener('click', () => {
+      if (!rij.dataset.bestaand) { rij.remove(); bereken(); return; }
+      del.checked = !del.checked; rij.classList.toggle('regel-verwijderd', del.checked); bereken();
+    });
+  }
+
+  document.querySelectorAll('[data-nieuw]').forEach(b => b.addEventListener('click', () => {
+    const idx = parseInt(totaal.value);
+    const tmp = document.createElement('tbody');
+    tmp.innerHTML = tpl.replace(/__prefix__/g, idx);
+    const rij = tmp.querySelector('tr');
+    tbody.appendChild(rij);
+    totaal.value = idx + 1;
+    veld(rij, 'soort').value = b.dataset.nieuw;
+    veld(rij, 'btw_pct').value = standaardBtw;
+    veld(rij, 'dagen').value = (b.dataset.nieuw === 'verbruik' || b.dataset.nieuw === 'transport') ? 1 : document.getElementById('alle-dagen').value;
+    if (b.dataset.nieuw === 'transport') veld(rij, 'omschrijving').value = 'Transport';
+    koppel(rij); bereken();
+    (b.dataset.nieuw === 'materiaal' || b.dataset.nieuw === 'verbruik' ? veld(rij, 'artikel') : b.dataset.nieuw === 'personeel' ? veld(rij, 'functie') : veld(rij, 'omschrijving')).focus();
+  }));
+
+  document.getElementById('zet-dagen').addEventListener('click', () => {
+    const d = document.getElementById('alle-dagen').value;
+    tbody.querySelectorAll('tr.regel').forEach(rij => {
+      const s = veld(rij, 'soort').value;
+      if (s === 'materiaal' || s === 'personeel') veld(rij, 'dagen').value = d;
+    });
+    bereken();
+  });
+
+  document.addEventListener('sl:klant', e => {
+    standaardBtw = e.detail.btw.toFixed(1);
+  });
+  document.getElementById('id_korting_pct').addEventListener('input', bereken);
+  tbody.querySelectorAll('tr.regel').forEach(koppel);
+  bereken();
+})();
+</script>
+{% endblock %}

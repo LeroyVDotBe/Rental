@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Ontbrekend materiaal{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Schade &amp; onderhoud</h1>
+  <div class="acties">{% if schrijfrechten.magazijn %}<a href="{% url 'magazijn:ontbrekend_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Ontbrekend melden</a>{% endif %}</div></div>
+{% include 'magazijn/_tabs.html' with actief='ontbrekend' %}
+{% include 'magazijn/_statusfilter.html' %}
+<div class="card"><div class="table-responsive"><table class="table table-hover">
+  <thead><tr><th>Gemeld</th><th>Materiaal</th><th class="text-end">Aantal</th><th class="d-none d-md-table-cell">Opdracht / klant</th><th class="d-none d-md-table-cell">Opmerking</th><th>Status</th></tr></thead>
+  <tbody>{% for s in object_list %}<tr data-href="{% url 'magazijn:ontbrekend_wijzig' s.pk %}">
+    <td class="small">{{ s.aangemaakt|date:"d/m/Y" }}</td>
+    <td>{{ s.artikel }}{% if s.toestel %}<div class="small text-muted">S/N {{ s.toestel.serienummer|default:s.toestel.code }}</div>{% endif %}</td><td class="text-end">{{ s.aantal }}</td>
+    <td class="d-none d-md-table-cell small">{% if s.opdracht %}{{ s.opdracht }}<br><span class="text-muted">{{ s.opdracht.klant }}</span>{% endif %}</td>
+    <td class="d-none d-md-table-cell small">{{ s.opmerking|truncatechars:70 }}</td><td>{% status_badge s %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="leeg"><i class="bi bi-check2-circle"></i>Niets ontbrekend.</td></tr>{% endfor %}</tbody></table></div>
+  {% include 'core/_paginering.html' %}</div>
+<p class="small text-muted mt-2">Zet de status op <em>Teruggevonden</em> wanneer het materiaal alsnog terugkomt: de uitleverbon en de voorraad worden automatisch bijgewerkt.</p>
+{% endblock %}

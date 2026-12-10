@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block titel %}Keuringen{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'inventaris:artikelen' %}">Inventaris</a></div><h1>Keuringen</h1></div>
+  <div class="acties">
+    {% for d in "30,60,180,365"|make_list %}{% endfor %}
+    <a href="?dagen=30" class="btn btn-sm btn-dark">30 dagen</a><a href="?dagen=60" class="btn btn-sm btn-dark">60 dagen</a><a href="?dagen=365" class="btn btn-sm btn-dark">1 jaar</a>
+  </div>
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover">
+  <thead><tr><th>Toestel</th><th>Serienummer</th><th>Laatste keuring</th><th>Volgende keuring</th><th></th></tr></thead>
+  <tbody>
+  {% for t in toestellen %}
+  <tr data-href="{{ t.get_absolute_url }}"><td>{{ t.artikel }}</td><td>{{ t.serienummer|default:t.code }}</td><td>{{ t.laatste_keuring|date:"d/m/Y"|default:"–" }}</td>
+    <td class="{% if t.volgende_keuring < vandaag %}text-danger fw-semibold{% else %}text-warning{% endif %}">{{ t.volgende_keuring|date:"d/m/Y" }}</td>
+    <td class="text-end">{% if schrijfrechten.magazijn %}<a href="{% url 'magazijn:onderhoud_nieuw' %}?artikel={{ t.artikel_id }}&toestel={{ t.pk }}&soort=keuring" class="btn btn-sm btn-outline-primary">Keuring plannen</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="leeg"><i class="bi bi-check2-circle"></i>Geen keuringen in deze periode.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

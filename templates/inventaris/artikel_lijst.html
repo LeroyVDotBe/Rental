@@ -1,0 +1,53 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Inventaris{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <h1>Inventaris</h1>
+  <div class="acties">
+    <a href="{% url 'inventaris:categorieen' %}" class="btn btn-dark"><i class="bi bi-tags"></i> Categorieën</a>
+    <a href="{% url 'inventaris:locaties' %}" class="btn btn-dark"><i class="bi bi-geo-alt"></i> Locaties</a>
+    <a href="{% url 'inventaris:keuringen' %}" class="btn btn-dark"><i class="bi bi-clipboard-check"></i> Keuringen</a>
+    {% if schrijfrechten.inventaris %}<a href="{% url 'inventaris:artikel_nieuw' %}{% if request.GET.categorie %}?categorie={{ request.GET.categorie }}{% endif %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Artikel</a>{% endif %}
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{% url_met categorie='' page='' %}" class="btn btn-sm {% if not request.GET.categorie %}btn-primary{% else %}btn-dark{% endif %}">Alles</a>
+  {% for c in categorieen %}
+  <a href="{% url_met categorie=c.pk page='' %}" class="btn btn-sm {% if request.GET.categorie == c.pk|stringformat:'s' %}btn-primary{% else %}btn-dark{% endif %}"><i class="bi bi-{{ c.icoon }}"></i> {{ c.naam }}</a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <form class="row g-2 align-items-center">
+      {% if request.GET.categorie %}<input type="hidden" name="categorie" value="{{ request.GET.categorie }}">{% endif %}
+      <div class="col-sm-5"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op naam, merk, code of serienummer"></div>
+      <div class="col-sm-3"><select name="soort" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">Alle soorten</option>{% for k, v in soorten %}<option value="{{ k }}" {% if request.GET.soort == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-auto form-check ms-2"><input class="form-check-input" type="checkbox" name="inactief" value="1" id="ina" {% if request.GET.inactief %}checked{% endif %} onchange="this.form.submit()"><label class="form-check-label small" for="ina">Ook inactief</label></div>
+      <div class="col-auto"><button class="btn btn-sm btn-dark"><i class="bi bi-search"></i></button></div>
+    </form>
+  </div>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Artikel</th><th class="d-none d-md-table-cell">Categorie</th><th class="d-none d-lg-table-cell">Locatie</th>
+      <th class="text-end">In bezit</th><th class="text-end">Inzetbaar</th><th class="text-end">Buiten</th>
+      {% if toon_prijzen %}<th class="text-end d-none d-md-table-cell">Huur/dag</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in object_list %}
+      <tr data-href="{{ a.get_absolute_url }}" {% if not a.actief %}class="opacity-50"{% endif %}>
+        <td><a href="{{ a.get_absolute_url }}" class="fw-semibold">{{ a.naam }}</a>
+          <div class="small text-muted">{% if a.merk %}{{ a.merk }} {{ a.model }} · {% endif %}{% if a.is_serie %}<i class="bi bi-upc-scan"></i> serienummers{% elif a.is_verbruik %}<i class="bi bi-droplet"></i> verbruik{% else %}<i class="bi bi-123"></i> op aantal{% endif %}</div></td>
+        <td class="d-none d-md-table-cell"><i class="bi bi-{{ a.categorie.icoon }} text-muted"></i> {{ a.categorie }}</td>
+        <td class="d-none d-lg-table-cell small">{{ a.locatie|default:"–" }}</td>
+        <td class="text-end">{{ a.c_totaal|getal }} {% if a.is_verbruik %}<span class="small text-muted">{{ a.eenheid }}</span>{% endif %}
+          {% if a.onder_minimum %}<i class="bi bi-exclamation-triangle text-warning" title="Onder minimum"></i>{% endif %}</td>
+        <td class="text-end">{% if a.is_verbruik %}–{% else %}<span class="{% if a.c_inzetbaar < a.c_totaal %}text-warning{% endif %}">{{ a.c_inzetbaar }}</span>{% endif %}</td>
+        <td class="text-end">{% if a.c_buiten %}<span class="text-info">{{ a.c_buiten|getal }}</span>{% else %}<span class="text-muted">0</span>{% endif %}</td>
+        {% if toon_prijzen %}<td class="text-end d-none d-md-table-cell">{% if a.is_verbruik %}{{ a.verkoopprijs|euro }}<span class="small text-muted">/{{ a.eenheid }}</span>{% else %}{{ a.huurprijs_dag|euro }}{% endif %}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="7" class="leeg"><i class="bi bi-box-seam"></i>Geen materiaal gevonden.</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% include 'core/_paginering.html' %}
+</div>
+{% endblock %}

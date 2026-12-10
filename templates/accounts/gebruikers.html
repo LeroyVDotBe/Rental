@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block titel %}Gebruikers{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel">{{ org }}</div><h1>Gebruikers &amp; rollen</h1></div>
+  <div class="acties"><a href="{% url 'gebruiker_nieuw' %}" class="btn btn-primary"><i class="bi bi-person-plus"></i> Gebruiker toevoegen</a></div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-8"><div class="card"><div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>E-mail</th><th>Rol</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for l in leden %}
+      <tr>
+        <td>{{ l.gebruiker.get_full_name|default:"–" }}</td><td>{{ l.gebruiker.username }}</td><td>{{ l.gebruiker.email }}</td>
+        <td><span class="badge text-bg-dark border">{{ l.get_rol_display }}</span></td>
+        <td>{% if l.actief %}<span class="badge text-bg-success">Actief</span>{% else %}<span class="badge text-bg-secondary">Inactief</span>{% endif %}</td>
+        <td class="text-end"><a href="{% url 'gebruiker_wijzig' l.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-pencil"></i></a></td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div></div></div>
+  <div class="col-xl-4"><div class="card"><div class="card-header"><i class="bi bi-shield-check"></i> Rollen</div><div class="card-body small">
+    <dl class="mb-0">
+      <dt>Eigenaar</dt><dd class="text-muted">Alles, inclusief organisaties beheren.</dd>
+      <dt>Beheerder</dt><dd class="text-muted">Alles binnen de organisatie, inclusief gebruikers en prijzen.</dd>
+      <dt>Medewerker</dt><dd class="text-muted">Planning, offertes, klanten, inventaris en magazijn.</dd>
+      <dt>Magazijnmedewerker</dt><dd class="text-muted">Inventaris, magazijn en uitleverbonnen; planning lezen. Geen prijzen.</dd>
+      <dt>Freelancer</dt><dd class="text-muted mb-0">Enkel eigen planning, opdrachten waarop hij staat en eigen beschikbaarheid.</dd>
+    </dl>
+  </div></div></div>
+</div>
+{% endblock %}

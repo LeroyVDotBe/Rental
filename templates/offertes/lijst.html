@@ -1,0 +1,23 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Offertes{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Offertes</h1>
+  <div class="acties">{% if schrijfrechten.offertes %}<a href="{% url 'offertes:nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Offerte</a>{% endif %}</div></div>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="?status=open" class="btn btn-sm {% if status == 'open' %}btn-primary{% else %}btn-dark{% endif %}">Openstaand</a>
+  {% for k, v in statussen %}<a href="?status={{ k }}" class="btn btn-sm {% if status == k %}btn-primary{% else %}btn-dark{% endif %}">{{ v }}</a>{% endfor %}
+  <a href="?status=" class="btn btn-sm {% if not status %}btn-primary{% else %}btn-dark{% endif %}">Alle</a>
+</div>
+<div class="card">
+  <div class="card-header"><form class="row g-2"><input type="hidden" name="status" value="{{ status }}">
+    <div class="col-sm-6"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op nummer, titel of klant"></div></form></div>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Nummer</th><th>Titel</th><th class="d-none d-md-table-cell">Klant</th><th class="d-none d-lg-table-cell">Datum</th><th class="d-none d-lg-table-cell">Geldig tot</th><th>Status</th><th class="text-end">Totaal excl.</th></tr></thead>
+    <tbody>{% for o in object_list %}<tr data-href="{{ o.get_absolute_url }}">
+      <td class="text-nowrap"><a href="{{ o.get_absolute_url }}">{{ o.nummer }}</a></td><td>{{ o.titel }}</td><td class="d-none d-md-table-cell">{{ o.klant }}</td>
+      <td class="d-none d-lg-table-cell small">{{ o.datum|date:"d/m/Y" }}</td><td class="d-none d-lg-table-cell small {% if o.verlopen %}text-danger{% endif %}">{{ o.geldig_tot|date:"d/m/Y" }}</td>
+      <td>{% status_badge o %}</td><td class="text-end">{{ o.totaal_excl|euro }}</td></tr>
+    {% empty %}<tr><td colspan="7" class="leeg"><i class="bi bi-file-earmark"></i>Geen offertes.</td></tr>{% endfor %}</tbody></table></div>
+  {% include 'core/_paginering.html' %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}{% load sl %}
+{% block titel %}Uitleverbonnen{% endblock %}
+{% block inhoud %}
+<div class="paginakop"><h1>Uitleverbonnen</h1>
+  <div class="acties"><span class="small text-muted align-self-center">Een nieuwe bon maak je vanuit een opdracht.</span></div></div>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="?status=open" class="btn btn-sm {% if status == 'open' %}btn-primary{% else %}btn-dark{% endif %}">Open</a>
+  {% for k, v in statussen %}<a href="?status={{ k }}" class="btn btn-sm {% if status == k %}btn-primary{% else %}btn-dark{% endif %}">{{ v }}</a>{% endfor %}
+  <a href="?status=" class="btn btn-sm {% if not status %}btn-primary{% else %}btn-dark{% endif %}">Alle</a>
+</div>
+<div class="card">
+  <div class="card-header"><form class="row g-2"><input type="hidden" name="status" value="{{ status }}"><div class="col-sm-6"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op bonnummer, opdracht, klant, ontvanger"></div></form></div>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Bon</th><th>Opdracht</th><th class="d-none d-md-table-cell">Klant</th><th>Uit</th><th class="d-none d-md-table-cell">Retour</th><th>Status</th><th class="text-end d-none d-sm-table-cell">Buiten</th></tr></thead>
+    <tbody>{% for b in object_list %}<tr data-href="{{ b.get_absolute_url }}">
+      <td><a href="{{ b.get_absolute_url }}" class="fw-semibold">{{ b.nummer }}</a><div class="small text-muted">{{ b.omschrijving }}</div></td>
+      <td>{{ b.opdracht.titel }}</td><td class="d-none d-md-table-cell">{{ b.opdracht.klant }}</td>
+      <td class="small">{{ b.datum_uit|date:"d/m H:i" }}</td><td class="small d-none d-md-table-cell {% if b.is_open and b.verwacht_retour < nu %}text-danger fw-semibold{% endif %}">{{ b.verwacht_retour|date:"d/m H:i" }}</td>
+      <td>{% status_badge b %}{% if b.getekend_op %} <i class="bi bi-pen text-groen" title="Getekend"></i>{% endif %}</td>
+      <td class="text-end d-none d-sm-table-cell">{{ b.totaal_buiten|getal }}</td></tr>
+    {% empty %}<tr><td colspan="7" class="leeg"><i class="bi bi-clipboard"></i>Geen uitleverbonnen.</td></tr>{% endfor %}</tbody></table></div>
+  {% include 'core/_paginering.html' %}
+</div>
+{% endblock %}
