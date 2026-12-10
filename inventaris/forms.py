@@ -33,6 +33,9 @@ class ArtikelForm(OrgModelForm):
         for veld, soorten in SOORT_VELDEN.items():
             if veld in self.fields:
                 self.fields[veld].widget.attrs['data-soort'] = soorten
+        if 'aankoopprijs' in self.fields:
+            self.fields['aankoopprijs'].required = False
+            self.fields['aankoopprijs'].help_text = 'Optioneel. Gebruikt voor de waarde van de inventaris.'
         self.fields['aantal'].help_text = 'Hoeveel stuks je zelf in bezit hebt.'
         self.fields['voorraad'].help_text = 'Huidige voorraad in de gekozen eenheid.'
         self.fields['soort'].help_text = ('Bij individuele toestellen voeg je na het opslaan de toestellen met hun '
@@ -45,6 +48,10 @@ class ArtikelForm(OrgModelForm):
             if self.instance.is_verbruik:
                 self.fields['voorraad'].disabled = True
                 self.fields['voorraad'].help_text = 'Wijzig de voorraad via "Voorraad aanpassen".'
+
+    def clean_aankoopprijs(self):
+        # leeg laten mag: wordt dan als 0 bewaard
+        return self.cleaned_data.get('aankoopprijs') or 0
 
     def clean_code(self):
         code = self.cleaned_data.get('code', '').strip()

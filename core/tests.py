@@ -659,3 +659,15 @@ class NogEenTest(Basis):
     def test_nieuwe_opdracht_zonder_nog_een(self):
         self.login('eigenaar', self.sl)
         self.assertNotContains(self.client.get('/planning/opdrachten/nieuw/'), 'nog een')
+
+
+class AankoopprijsTest(Basis):
+    def test_aankoopprijs_optioneel(self):
+        self.login('eigenaar', self.sl)
+        from inventaris.models import Categorie
+        cat = Categorie.objects.get(organisatie=self.sl, naam='Licht')
+        self.client.post('/inventaris/nieuw/', {
+            'naam': 'Zonder aankoopprijs', 'categorie': cat.pk, 'soort': 'aantal', 'aantal': 3, 'voorraad': 0,
+            'eenheid': 'stuk', 'min_voorraad': 0, 'huurprijs_dag': 10, 'verkoopprijs': 0, 'aankoopprijs': ''})
+        a = Artikel.objects.get(organisatie=self.sl, naam='Zonder aankoopprijs')
+        self.assertEqual(a.aankoopprijs, 0)
