@@ -9,6 +9,7 @@ from accounts.models import OrganisatieModel
 STANDAARD_CATEGORIEEN = [
     ('Licht', 'lightbulb'),
     ('Geluid', 'speaker'),
+    ('Video', 'display'),
     ('Bekabeling', 'plug'),
     ('Truss & Rigging', 'bounding-box'),
     ('SFX', 'stars'),
