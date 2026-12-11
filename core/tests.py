@@ -1035,3 +1035,103 @@ class BeveiligingTest(Basis):
                                        'w-new_password2': 'Nog-een-ander-wachtwoord-9'})
         self.assertEqual(andere.get('/').status_code, 302)
         self.assertEqual(self.client.get('/profiel/').status_code, 200)
+
+
+class KistTest(Basis):
+    def setUp(self):
+        from django.db.models import F
+
+        from inventaris.models import Kist
+        # het demo-materiaal dat nog buiten staat eerst terugboeken
+        BonRegel.objects.filter(bon__organisatie=self.sl).update(aantal_retour=F('aantal'))
+        Uitleverbon.objects.filter(organisatie=self.sl).exclude(status='concept').update(status='retour')
+        Toestel.objects.filter(organisatie=self.sl, status='uitgegeven').update(status='beschikbaar')
+        self.login('magazijn', self.sl)
+        self.mh = Artikel.objects.get(organisatie=self.sl, naam__startswith='Moving head')
+        self.top = Artikel.objects.get(organisatie=self.sl, naam__startswith='Topspeaker')
+        self.xlr = Artikel.objects.get(organisatie=self.sl, naam__startswith='XLR')
+        self.client.post('/inventaris/kisten/nieuw/', {'naam': 'MH-kist 1', 'actief': 'on'})
+        self.k1 = Kist.objects.get(organisatie=self.sl, naam='MH-kist 1')
+        self.client.post(f'/inventaris/kisten/{self.k1.pk}/', {'artikel': self.mh.pk, 'aantal': 4})
+
+    def test_kist_vullen_en_kopie(self):
+        from inventaris.models import Kist
+        self.assertEqual(self.k1.inhoud.filter(toestel__isnull=False).count(), 4)
+        self.client.post(f'/inventaris/kisten/{self.k1.pk}/kopie/')
+        k2 = Kist.objects.get(organisatie=self.sl, naam='MH-kist 2')
+        self.assertEqual(k2.inhoud.count(), 4)
+        # andere toestellen dan in kist 1
+        self.assertFalse(set(k2.inhoud.values_list('toestel', flat=True)) &
+                         set(self.k1.inhoud.values_list('toestel', flat=True)))
+        # geen vrije toestellen meer voor een derde kist
+        r = self.client.post(f'/inventaris/kisten/{k2.pk}/kopie/', follow=True)
+        self.assertContains(r, 'Niet genoeg vrije toestellen')
+        # scannen van de kistcode opent de kist
+        self.assertRedirects(self.client.get(f'/scan/{self.k1.code}/'), self.k1.get_absolute_url())
+
+    def test_voorstel_kisten_van_vier(self):
+        from inventaris.kisten import voorstel
+        self.client.post(f'/inventaris/kisten/{self.k1.pk}/kopie/')
+        gekozen, rest = voorstel(self.sl, {self.mh: 8})
+        self.assertEqual(len(gekozen), 2)
+        self.assertEqual(rest, {})
+        gekozen, rest = voorstel(self.sl, {self.mh: 6})  # nooit meer meegeven dan nodig
+        self.assertEqual(len(gekozen), 1)
+        self.assertEqual(rest, {self.mh: 2})
+        # een defect toestel maakt de kist onvolledig: ze wordt nog voorgesteld, maar met 3
+        t = self.k1.inhoud.first().toestel
+        t.status = 'defect'
+        t.save()
+        gekozen, rest = voorstel(self.sl, {self.mh: 8})
+        self.assertEqual(sum(sum(inh.values()) for _, inh, _ in gekozen), 7)
+        self.assertTrue(any(p for _, _, p in gekozen))
+
+    def test_kisten_op_bon_laden_en_retour(self):
+        from inventaris.models import Kist
+        o = Opdracht.objects.get(titel='Verhuur verjaardagsfeest')
+        # speakerkist met de 2 topspeakers die nodig zijn en een kabelkist met 4 XLR
+        self.client.post('/inventaris/kisten/nieuw/', {'naam': 'Speakerkist', 'actief': 'on'})
+        sk = Kist.objects.get(organisatie=self.sl, naam='Speakerkist')
+        self.client.post(f'/inventaris/kisten/{sk.pk}/', {'artikel': self.top.pk, 'aantal': 2})
+        self.client.post('/inventaris/kisten/nieuw/', {'naam': 'Kabelkist', 'actief': 'on'})
+        kk = Kist.objects.get(organisatie=self.sl, naam='Kabelkist')
+        self.client.post(f'/inventaris/kisten/{kk.pk}/', {'artikel': self.xlr.pk, 'aantal': 4})
+
+        self.client.post(f'/magazijn/bonnen/nieuw/{o.pk}/', {
+            'omschrijving': 'Ophaling', 'vul_aan': 'on',
+            'datum_uit': timezone.localtime().strftime('%Y-%m-%dT%H:%M'),
+            'verwacht_retour': timezone.localtime(o.afbraak_einde).strftime('%Y-%m-%dT%H:%M')})
+        bon = Uitleverbon.objects.get(opdracht=o)
+        r = self.client.get(bon.get_absolute_url())
+        voorgesteld = {v['kist'] for v in r.context['kist_voorstel']}
+        self.assertEqual(voorgesteld, {sk, kk})  # MH-kist niet: geen moving heads nodig
+        self.client.post(f'/magazijn/bonnen/{bon.pk}/kisten/', {'kist': [sk.pk, kk.pk]})
+        self.assertEqual(bon.regels.filter(kist=sk).count(), 2)
+        # de losse XLR-regel (4, automatisch aangevuld) zit nu in de kabelkist
+        self.assertEqual(sum(r.aantal for r in bon.regels.filter(artikel=self.xlr)), 4)
+        self.assertFalse(bon.regels.filter(artikel=self.xlr, kist__isnull=True).exists())
+        # kist scannen = hele inhoud geladen
+        self.client.post(f'/magazijn/bonnen/{bon.pk}/scan/', {'code': sk.code})
+        self.assertTrue(all(r.geladen for r in bon.regels.filter(kist=sk)))
+        # een kist kan niet op twee bonnen tegelijk
+        from inventaris.kisten import bezet
+        self.assertIn(sk.pk, bezet(self.sl)[0])
+
+        self.client.post(f'/magazijn/bonnen/{bon.pk}/uitgeven/')
+        bon.refresh_from_db()
+        self.assertEqual(bon.status, 'uitgegeven')
+        self.client.post('/magazijn/retour/', {'code': sk.code, 'opdracht': o.pk})
+        self.assertFalse(any(r.buiten for r in bon.regels.filter(kist=sk)))
+        self.assertTrue(all(t.status == 'beschikbaar' for t in self.top.toestellen.filter(in_kist__kist=sk)))
+        self.assertEqual(self.client.get(f'/magazijn/bonnen/{bon.pk}/pdf/').status_code, 200)
+
+    def test_kistenhint_op_opdracht(self):
+        from planning.models import Reservering
+        self.client.post(f'/inventaris/kisten/{self.k1.pk}/kopie/')
+        o = Opdracht.objects.get(titel='Verhuur verjaardagsfeest')
+        Reservering.objects.create(opdracht=o, artikel=self.mh, aantal=8)
+        self.login('eigenaar', self.sl)
+        r = self.client.get(o.get_absolute_url())
+        x = next(x for x in r.context['materiaal'] if x['artikel'] == self.mh)
+        self.assertEqual(len(x['kisten']), 2)
+        self.assertContains(r, '2 kisten')

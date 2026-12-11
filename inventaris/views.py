@@ -1,19 +1,23 @@
+import re
 from datetime import timedelta
 
 from django.contrib import messages
 from django.db import transaction
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from accounts.rollen import mag
 from core.mixins import (OrgCreateView, OrgDeleteView, OrgListView, OrgUpdateView, module_vereist)
 from core.utils import qr_svg
 
-from .forms import ArtikelForm, CategorieForm, LocatieForm, ToestelForm, ToestellenBulkForm, VoorraadForm
-from .models import Artikel, Categorie, Locatie, Toestel, Voorraadmutatie, zoek_code
+from .forms import (ArtikelForm, CategorieForm, KistForm, KistInhoudForm, LocatieForm, ToestelForm,
+                    ToestellenBulkForm, VoorraadForm)
+from .models import Artikel, Categorie, Kist, KistInhoud, Locatie, Toestel, Voorraadmutatie, zoek_code, zoek_kist
 
 
 def _prijzen(request, schrijven=False):
@@ -263,6 +267,9 @@ def scan(request, code=None):
             return redirect(toestel)
         if artikel:
             return redirect(artikel)
+        kist = zoek_kist(request.organisatie, code)
+        if kist:
+            return redirect(kist)
         messages.warning(request, f'Geen materiaal gevonden voor code "{code}".')
     return render(request, 'inventaris/scan.html', {'code': code})
 
@@ -354,3 +361,154 @@ def keuringen(request):
     toestellen = Toestel.objects.filter(organisatie=request.organisatie, volgende_keuring__lte=tot).exclude(
         status__in=['afgeschreven', 'verloren']).select_related('artikel').order_by('volgende_keuring')
     return render(request, 'inventaris/keuringen.html', {'toestellen': toestellen, 'vandaag': timezone.localdate()})
+
+
+# ---------------------------------------------------------------- kisten
+
+class KistLijst(OrgListView):
+    module = 'inventaris'
+    model = Kist
+    template_name = 'inventaris/kist_lijst.html'
+    search_fields = ('naam', 'code', 'omschrijving', 'inhoud__artikel__naam', 'inhoud__toestel__serienummer')
+
+    def get_queryset(self):
+        qs = super().get_queryset().select_related('locatie').prefetch_related(
+            'inhoud', 'inhoud__artikel', 'inhoud__toestel', 'inhoud__toestel__artikel').distinct()
+        if not self.request.GET.get('inactief'):
+            qs = qs.filter(actief=True)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        from .kisten import bezet, bruikbare_inhoud
+        ctx = super().get_context_data(**kwargs)
+        bezette_kisten, bezette_toestellen = bezet(self.request.organisatie)
+        for k in ctx['object_list']:
+            k.c_bezet = k.pk in bezette_kisten
+            _, k.c_problemen = bruikbare_inhoud(k, set() if k.c_bezet else bezette_toestellen)
+        return ctx
+
+
+class KistNieuw(OrgCreateView):
+    module = 'inventaris'
+    model = Kist
+    form_class = KistForm
+    titel = 'Nieuwe kist'
+    nog_een_knop = False
+    annuleer_url = reverse_lazy('inventaris:kisten')
+
+
+class KistWijzig(OrgUpdateView):
+    module = 'inventaris'
+    model = Kist
+    form_class = KistForm
+    titel = 'Kist wijzigen'
+
+
+class KistVerwijder(OrgDeleteView):
+    module = 'inventaris'
+    model = Kist
+    success_url = reverse_lazy('inventaris:kisten')
+
+
+def _vrije_toestellen(artikel):
+    """Toestellen van een artikel die nog in geen enkele kist zitten."""
+    return artikel.toestellen.exclude(status__in=['verloren', 'afgeschreven']).filter(in_kist__isnull=True) \
+        .order_by('serienummer', 'pk')
+
+
+def _vul_kist(kist, artikel, aantal):
+    """Voegt inhoud toe. Geeft (toegevoegd, tekort) terug."""
+    if artikel.is_serie:
+        toestellen = list(_vrije_toestellen(artikel)[:aantal])
+        for t in toestellen:
+            KistInhoud.objects.create(kist=kist, artikel=artikel, toestel=t)
+        return len(toestellen), aantal - len(toestellen)
+    regel, nieuw = KistInhoud.objects.get_or_create(kist=kist, artikel=artikel, toestel=None,
+                                                   defaults={'aantal': aantal})
+    if not nieuw:
+        regel.aantal += aantal
+        regel.save(update_fields=['aantal'])
+    return aantal, 0
+
+
+@module_vereist('inventaris')
+def kist_detail(request, pk):
+    from .kisten import bezet, bruikbare_inhoud
+    kist = get_object_or_404(Kist.objects.select_related('locatie'), pk=pk, organisatie=request.organisatie)
+    kan_schrijven = mag(request.rol, 'inventaris', True)
+    form = KistInhoudForm(request.POST or None, organisatie=request.organisatie)
+    if request.method == 'POST':
+        if not kan_schrijven:
+            raise PermissionDenied
+        if 'scan' in request.POST:
+            artikel, toestel = zoek_code(request.organisatie, request.POST.get('code', ''))
+            if toestel is None:
+                messages.error(request, 'Scan of typ de code van een toestel met serienummer. Artikelen op aantal '
+                                        'voeg je toe met het formulier.')
+            elif KistInhoud.objects.filter(toestel=toestel).exists():
+                andere = KistInhoud.objects.get(toestel=toestel).kist
+                messages.error(request, f'{toestel} zit al in {andere}.')
+            else:
+                KistInhoud.objects.create(kist=kist, artikel=artikel, toestel=toestel)
+                messages.success(request, f'{toestel} zit nu in {kist}.')
+            return redirect(kist)
+        if 'verwijder' in request.POST:
+            KistInhoud.objects.filter(kist=kist, pk=request.POST.get('verwijder')).delete()
+            messages.success(request, 'Verwijderd uit de kist.')
+            return redirect(kist)
+        if form.is_valid():
+            artikel, aantal = form.cleaned_data['artikel'], form.cleaned_data['aantal']
+            toegevoegd, tekort = _vul_kist(kist, artikel, aantal)
+            if toegevoegd:
+                messages.success(request, f'{toegevoegd} × {artikel} toegevoegd aan {kist}.')
+            if tekort:
+                messages.warning(request, f'Er {"zijn" if toegevoegd != 1 else "is"} maar {toegevoegd} toestel(len) '
+                                          f'van {artikel} die nog in geen kist zitten.')
+            return redirect(kist)
+    bezette_kisten, bezette_toestellen = bezet(request.organisatie)
+    op_bon = kist.pk in bezette_kisten
+    _, problemen = bruikbare_inhoud(kist, set() if op_bon else bezette_toestellen)
+    from magazijn.models import BonRegel
+    laatste_bonnen = BonRegel.objects.filter(kist=kist).select_related('bon', 'bon__opdracht') \
+        .order_by('-bon__datum_uit').values_list('bon__pk', 'bon__nummer', 'bon__opdracht__titel', 'bon__status',
+                                                 'bon__datum_uit').distinct()[:10]
+    return render(request, 'inventaris/kist_detail.html', {
+        'kist': kist, 'inhoud': kist.inhoud.select_related('artikel', 'toestel'), 'form': form,
+        'problemen': problemen, 'op_bon': op_bon, 'kan_schrijven': kan_schrijven,
+        'bonnen': laatste_bonnen,
+    })
+
+
+@module_vereist('inventaris', schrijven=True)
+@require_POST
+def kist_kopie(request, pk):
+    """Nieuwe kist met dezelfde soort inhoud (bv. MH-kist 2 naast MH-kist 1), gevuld met vrije toestellen."""
+    bron = get_object_or_404(Kist, pk=pk, organisatie=request.organisatie)
+    basis = re.sub(r'\s*\d+$', '', bron.naam) or bron.naam
+    nr = 2
+    while Kist.objects.filter(organisatie=request.organisatie, naam__iexact=f'{basis} {nr}').exists():
+        nr += 1
+    with transaction.atomic():
+        kist = Kist.objects.create(organisatie=request.organisatie, naam=f'{basis} {nr}',
+                                   omschrijving=bron.omschrijving, locatie=bron.locatie, gewicht_kg=bron.gewicht_kg)
+        tekorten = []
+        for artikel, aantal in bron.inhoud_per_artikel().items():
+            _, tekort = _vul_kist(kist, artikel, int(aantal))
+            if tekort:
+                tekorten.append(f'{tekort} × {artikel}')
+    messages.success(request, f'{kist} aangemaakt met dezelfde inhoud als {bron}.')
+    if tekorten:
+        messages.warning(request, f'Niet genoeg vrije toestellen voor: {", ".join(tekorten)}. Vul dit later aan.')
+    return redirect(kist)
+
+
+@module_vereist('inventaris')
+def kist_labels(request):
+    ids = request.GET.getlist('k')
+    kisten = Kist.objects.filter(organisatie=request.organisatie)
+    if ids:
+        kisten = kisten.filter(pk__in=ids)
+    labels_ = [{'naam': k.naam, 'info': k.samenvatting[:60], 'code': k.code,
+                'svg': qr_svg(request.build_absolute_uri(reverse('scan', args=[k.code])), schaal=4)}
+               for k in kisten.prefetch_related('inhoud', 'inhoud__artikel')]
+    return render(request, 'inventaris/labels.html', {'labels': labels_})

@@ -83,6 +83,8 @@ class BonRegel(models.Model):
         max_digits=10, decimal_places=2, default=0,
         help_text='Aangevinkt / gescand als effectief geladen (enkel bij een conceptbon).')
     extern = models.BooleanField('Extern ingehuurd', default=False)
+    kist = models.ForeignKey('inventaris.Kist', null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name='bonregels', help_text='Meegegaan in deze kist.')
     aantal_retour = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     aantal_beschadigd = models.DecimalField(
         max_digits=10, decimal_places=2, default=0, help_text='Deel van het retour dat beschadigd terugkwam.'

@@ -123,6 +123,12 @@ def opdracht_detail(request, pk):
         r = x['reservering']
         x['tekort'] = r is not None and r.pk in tekort_ids
         x['vrij'] = tekort_ids.get(r.pk) if r else None
+    if not freelancer:
+        from inventaris.kisten import kisten_hint
+        hint = kisten_hint(request.organisatie, {x['artikel']: x['reservering'].aantal_eigen for x in materiaal
+                                                 if x['reservering'] and not x['artikel'].is_verbruik})
+        for x in materiaal:
+            x['kisten'] = hint.get(x['artikel'].pk, [])
     toewijzingen = list(o.toewijzingen.select_related('medewerker', 'functie'))
     for t in toewijzingen:
         t.c_conflicten = t.medewerker.conflicten(t.start, t.einde, exclude_toewijzing=t) if t.medewerker else []

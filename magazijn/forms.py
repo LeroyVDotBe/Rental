@@ -10,7 +10,8 @@ from .models import Onderhoud, Ontbrekend, Schademelding, Uitleverbon
 class BonForm(OrgModelForm):
     vul_aan = forms.BooleanField(
         label='Vul automatisch aan met het nog niet uitgegeven gereserveerde materiaal', required=False, initial=True,
-        help_text='Voor artikelen op aantal en verbruiksmateriaal. Toestellen met serienummer scan je daarna.')
+        help_text='Voor artikelen op aantal en verbruiksmateriaal. Toestellen met serienummer scan je daarna, of je '
+                  'voegt de kisten toe die de app op de bon voorstelt.')
 
     class Meta:
         model = Uitleverbon

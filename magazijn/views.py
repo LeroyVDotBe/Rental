@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from core.mixins import OrgCreateView, OrgListView, OrgUpdateView, module_vereist
 from core.utils import pdf_response, veilige_volgende, volgend_nummer
-from inventaris.models import Artikel, Toestel, Voorraadmutatie, zoek_code
+from inventaris.models import Artikel, Kist, Toestel, Voorraadmutatie, zoek_code, zoek_kist
 from instellingen.models import Instellingen
 from planning.models import Opdracht
 
@@ -161,7 +161,7 @@ def bon_nieuw(request, opdracht_pk):
 def bon_detail(request, pk):
     bon = get_object_or_404(Uitleverbon.objects.select_related('opdracht', 'opdracht__klant', 'uitgegeven_door'),
                             pk=pk, organisatie=request.organisatie)
-    regels = list(bon.regels.select_related('artikel', 'artikel__categorie', 'toestel'))
+    regels = list(bon.regels.select_related('artikel', 'artikel__categorie', 'toestel', 'kist'))
     # picklijst: per artikel van de opdracht wat nodig is, wat al weg is en wat op deze bon staat
     deze = {}
     for r in regels:
@@ -186,11 +186,34 @@ def bon_detail(request, pk):
         'alles_geladen': bool(regels) and all(r.geladen for r in regels),
         'niets_geladen': not any(r.aantal_geladen for r in regels),
         'form': RegelToevoegenForm(organisatie=request.organisatie),
+        **_kisten_context(bon, regels),
         'totaal_buiten': sum(r.buiten for r in regels),
         'retouren': Retourbeweging.objects.filter(regel__bon=bon).select_related('regel', 'regel__artikel',
                                                                                  'regel__toestel', 'gebruiker'),
     }
     return render(request, 'magazijn/bon_detail.html', ctx)
+
+
+def _kisten_context(bon, regels):
+    op_bon = {}
+    for r in regels:
+        if r.kist_id:
+            x = op_bon.setdefault(r.kist_id, {'kist': r.kist, 'regels': 0, 'geladen': 0, 'stuks': 0})
+            x['regels'] += 1
+            x['stuks'] += r.aantal
+            x['geladen'] += 1 if r.geladen else 0
+    ctx = {'kisten_op_bon': sorted(op_bon.values(), key=lambda x: x['kist'].naam), 'kist_voorstel': [],
+           'kisten_vrij': []}
+    if bon.status == Uitleverbon.Status.CONCEPT and Kist.objects.filter(organisatie=bon.organisatie,
+                                                                         actief=True).exists():
+        from inventaris.kisten import bezet, voorstel
+        gekozen, _ = voorstel(bon.organisatie, _te_leveren_voor_kisten(bon), behalve_bon=bon)
+        ctx['kist_voorstel'] = [{'kist': k, 'inhoud': ', '.join(f'{n:g} × {a}' for a, n in inh.items()),
+                                 'problemen': p} for k, inh, p in gekozen]
+        bezette_kisten, _ = bezet(bon.organisatie)
+        ctx['kisten_vrij'] = Kist.objects.filter(organisatie=bon.organisatie, actief=True) \
+            .exclude(pk__in=bezette_kisten).order_by('naam')
+    return ctx
 
 
 @module_vereist('uitleverbonnen', schrijven=True)
@@ -277,7 +300,7 @@ def _voeg_toe(request, bon, artikel, toestel=None, aantal=Decimal('1'), extern=F
         return True
     if artikel.is_verbruik and aantal > artikel.voorraad:
         messages.warning(request, f'Let op: slechts {artikel.voorraad:g} {artikel.eenheid} van {artikel} in voorraad.')
-    regel = bon.regels.filter(artikel=artikel, toestel__isnull=True, extern=extern).first()
+    regel = bon.regels.filter(artikel=artikel, toestel__isnull=True, extern=extern, kist__isnull=True).first()
     if regel and geladen:
         regel.aantal_geladen += aantal
         if regel.aantal_geladen > regel.aantal:
@@ -325,11 +348,127 @@ def scan_toevoegen(request, pk):
     except InvalidOperation:
         aantal = Decimal('1')
     artikel, toestel = zoek_code(request.organisatie, code)
-    if artikel is None:
+    kist = zoek_kist(request.organisatie, code) if artikel is None else None
+    if kist is not None:
+        kist_op_bon(request, bon, kist, geladen=True)
+    elif artikel is None:
         messages.error(request, f'Onbekende code: "{code}".')
     else:
         _voeg_toe(request, bon, artikel, toestel, aantal, geladen=True)
     return redirect(reverse('magazijn:bon_detail', args=[bon.pk]) + '#toevoegen')
+
+
+# ---------------------------------------------------------------- kisten op een bon
+
+def _te_leveren_voor_kisten(bon):
+    """{artikel: aantal} dat nog in kisten mee kan: wat nog niet op een bon staat plus losse regels op deze bon."""
+    nodig = {}
+    for rij in _nog_te_leveren(bon.opdracht):
+        if rij['rest_eigen'] > 0:
+            nodig[rij['artikel']] = nodig.get(rij['artikel'], 0) + rij['rest_eigen']
+    for r in bon.regels.filter(kist__isnull=True, extern=False).select_related('artikel'):
+        nodig[r.artikel] = nodig.get(r.artikel, 0) + r.aantal
+    return nodig
+
+
+def kist_op_bon(request, bon, kist, geladen=False):
+    """Zet een kist met al haar (bruikbare) inhoud op een conceptbon. Geeft True terug bij succes."""
+    from inventaris.kisten import bezet
+    if bon.status != Uitleverbon.Status.CONCEPT:
+        messages.error(request, 'Een kist toevoegen kan enkel bij een conceptbon.')
+        return False
+    eigen = list(bon.regels.filter(kist=kist))
+    if eigen:
+        if geladen:
+            for r in eigen:
+                if not r.geladen:
+                    r.aantal_geladen = r.aantal
+                    r.save(update_fields=['aantal_geladen'])
+            messages.success(request, f'Geladen: {kist} ({len(eigen)} regel(s)).')
+            return True
+        messages.warning(request, f'{kist} staat al op deze bon.')
+        return False
+    bezette_kisten, bezette_toestellen = bezet(bon.organisatie, behalve_bon=bon)
+    if kist.pk in bezette_kisten:
+        messages.error(request, f'{kist} staat al op een andere open uitleverbon.')
+        return False
+    blokkeer_keuring = Instellingen.voor(bon.organisatie).keuring_vervallen == 'blokkeren'
+    problemen, toegevoegd = [], {}
+    with transaction.atomic():
+        for i in kist.inhoud.select_related('artikel', 'toestel'):
+            if i.toestel_id:
+                t = i.toestel
+                if t.status != Toestel.Status.BESCHIKBAAR:
+                    problemen.append(f'{t} ({t.get_status_display().lower()})')
+                    continue
+                if t.pk in bezette_toestellen:
+                    problemen.append(f'{t} (op een andere bon)')
+                    continue
+                if t.keuring_vervallen and blokkeer_keuring:
+                    problemen.append(f'{t} (keuring vervallen)')
+                    continue
+                los = bon.regels.filter(toestel=t).first()
+                if los:  # stond al los op de bon: in de kist steken
+                    los.kist = kist
+                    if geladen:
+                        los.aantal_geladen = los.aantal
+                    los.save(update_fields=['kist', 'aantal_geladen'])
+                else:
+                    BonRegel.objects.create(bon=bon, artikel=i.artikel, toestel=t, aantal=1, kist=kist,
+                                            aantal_geladen=1 if geladen else 0)
+                toegevoegd[i.artikel] = toegevoegd.get(i.artikel, 0) + 1
+            else:
+                BonRegel.objects.create(bon=bon, artikel=i.artikel, aantal=i.aantal, kist=kist,
+                                        aantal_geladen=i.aantal if geladen else 0)
+                toegevoegd[i.artikel] = toegevoegd.get(i.artikel, 0) + i.aantal
+                # losse regels van hetzelfde artikel (bv. automatisch aangevuld) zitten nu in de kist
+                over = Decimal(i.aantal)
+                for los in bon.regels.filter(artikel=i.artikel, kist__isnull=True, toestel__isnull=True,
+                                             extern=False).order_by('-pk'):
+                    if over <= 0:
+                        break
+                    af = min(over, los.aantal)
+                    los.aantal -= af
+                    over -= af
+                    if los.aantal <= 0:
+                        los.delete()
+                    else:
+                        los.aantal_geladen = min(los.aantal_geladen, los.aantal)
+                        los.save(update_fields=['aantal', 'aantal_geladen'])
+    if not toegevoegd:
+        messages.error(request, f'Niets van {kist} kan mee: {", ".join(problemen)}.')
+        return False
+    inhoud = ', '.join(f'{n:g} × {a}' for a, n in toegevoegd.items())
+    messages.success(request, f'{"Geladen" if geladen else "Toegevoegd"}: {kist} ({inhoud}).')
+    if problemen:
+        messages.warning(request, f'{kist} is niet volledig. Gaat niet mee: {", ".join(problemen)}.')
+    return True
+
+
+@module_vereist('uitleverbonnen', schrijven=True)
+@require_POST
+def kisten_toevoegen(request, pk):
+    """Voegt de aangevinkte (voorgestelde) kisten of een gekozen kist toe aan de bon."""
+    bon = get_object_or_404(Uitleverbon, pk=pk, organisatie=request.organisatie)
+    ids = request.POST.getlist('kist')
+    kisten = Kist.objects.filter(organisatie=request.organisatie, pk__in=ids, actief=True).order_by('naam')
+    if not kisten:
+        messages.error(request, 'Kies minstens één kist.')
+    for k in kisten:
+        kist_op_bon(request, bon, k)
+    return redirect(reverse('magazijn:bon_detail', args=[bon.pk]) + '#kisten')
+
+
+@module_vereist('uitleverbonnen', schrijven=True)
+@require_POST
+def kist_van_bon(request, pk, kist_pk):
+    bon = get_object_or_404(Uitleverbon, pk=pk, organisatie=request.organisatie)
+    if bon.status != Uitleverbon.Status.CONCEPT:
+        messages.error(request, 'Deze bon is al uitgegeven.')
+    else:
+        n, _ = bon.regels.filter(kist_id=kist_pk).delete()
+        messages.success(request, f'Kist verwijderd van de bon ({n} regel(s)).')
+    return redirect(reverse('magazijn:bon_detail', args=[bon.pk]) + '#kisten')
 
 
 def _is_fetch(request):
@@ -482,7 +621,7 @@ def bon_handtekening(request, pk):
 def bon_pdf(request, pk):
     bon = get_object_or_404(Uitleverbon.objects.select_related('opdracht', 'opdracht__klant'), pk=pk,
                             organisatie=request.organisatie)
-    regels = bon.regels.select_related('artikel', 'artikel__categorie', 'toestel')
+    regels = bon.regels.select_related('artikel', 'artikel__categorie', 'toestel', 'kist')
     inst = Instellingen.voor(request.organisatie)
     return pdf_response('magazijn/bon_pdf.html', {'bon': bon, 'groepen': inst.groepeer_bon(regels),
                                                   'org': request.organisatie, 'inst': inst},
@@ -635,11 +774,31 @@ def retour_scan(request):
         opm = request.POST.get('opm', '').strip()
         aantal = _dec(request.POST.get('aantal') or '1') or Decimal('1')
         artikel, toestel = zoek_code(org, code)
+        kist = zoek_kist(org, code) if artikel is None else None
         regels = _open_regels(org)
         if opdracht:
             regels = regels.filter(bon__opdracht=opdracht)
         waar = f' bij {opdracht}' if opdracht else ''
-        if artikel is None:
+        if kist is not None:
+            kist_regels = [r for r in regels.filter(kist=kist) if r.buiten > 0 and not r.is_verbruik]
+            if not kist_regels:
+                logregel('warning', f'{kist} staat niet als "buiten" op een uitgegeven bon{waar}.')
+            elif schade:
+                logregel('warning', f'{kist}: scan bij schade het beschadigde toestel zelf, of verwerk het retour '
+                                    f'via de bon. De kist werd niet teruggeboekt.')
+            else:
+                stuks = Decimal('0')
+                with transaction.atomic():
+                    for r in kist_regels:
+                        stuks += r.buiten
+                        boek_retour(request, r, r.buiten, opm=opm)
+                    for b in {r.bon_id: r.bon for r in kist_regels}.values():
+                        b.werk_status_bij()
+                o = kist_regels[0].bon.opdracht
+                logregel('success', f'{kist} terug: {stuks:g} stuk(s) ({o.titel}). Klopt de inhoud niet? '
+                                    f'Pas het retour aan via de bon.')
+                opdracht = opdracht or o
+        elif artikel is None:
             logregel('danger', f'Onbekende code "{code}".')
         elif toestel is not None:
             regel = next((r for r in regels.filter(toestel=toestel) if r.buiten > 0), None)

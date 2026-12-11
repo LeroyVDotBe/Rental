@@ -103,6 +103,7 @@
           {% for x in groep.list %}{% with r=x.reservering %}
           <tr><td>{% if freelancer %}{{ x.artikel }}{% else %}<a href="{{ x.artikel.get_absolute_url }}">{{ x.artikel }}</a>{% endif %}
               {% if r.opmerking %}<div class="small text-muted">{{ r.opmerking }}</div>{% endif %}
+              {% if x.kisten %}<div class="small text-muted" title="{{ x.kisten|join:', ' }}"><i class="bi bi-archive"></i> {{ x.kisten|length }} kist{{ x.kisten|length|pluralize:"en" }}</div>{% endif %}
               {% if r.aantal_extern %}<div class="small"><span class="badge text-bg-info">{{ r.aantal_extern }} extern</span> {% status_badge r 'inhuur_status' %}{% if r.inhuur_leverancier %} <span class="text-muted">{{ r.inhuur_leverancier }}</span>{% endif %}</div>{% endif %}
               {% if not r %}<div class="small text-muted">Niet gereserveerd, wel meegegeven</div>{% endif %}</td>
             <td class="text-end">{% if r %}{{ x.gereserveerd }}{% if x.artikel.is_verbruik %} <span class="small text-muted">{{ x.artikel.eenheid }}</span>{% endif %}{% else %}–{% endif %}</td>

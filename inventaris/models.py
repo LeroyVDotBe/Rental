@@ -219,6 +219,77 @@ class Voorraadmutatie(OrganisatieModel):
         verbose_name_plural = 'voorraadmutaties'
 
 
+class Kist(OrganisatieModel):
+    """Flightcase, kabelkist, ... met een vaste inhoud. Scan de kist en de hele inhoud gaat mee of komt terug."""
+
+    naam = models.CharField(max_length=100, help_text='Bv. "MH-kist 1" of "Kabelkist A"')
+    code = models.CharField('Scancode (QR)', max_length=40, blank=True,
+                            help_text='Leeg laten voor een automatische code.')
+    omschrijving = models.CharField(max_length=200, blank=True)
+    locatie = models.ForeignKey(Locatie, null=True, blank=True, on_delete=models.SET_NULL, related_name='kisten')
+    gewicht_kg = models.DecimalField('Gewicht lege kist (kg)', max_digits=8, decimal_places=2, null=True, blank=True)
+    actief = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['naam']
+        verbose_name = 'kist'
+        verbose_name_plural = 'kisten'
+        unique_together = ('organisatie', 'naam')
+
+    def __str__(self):
+        return self.naam
+
+    def save(self, *args, **kwargs):
+        if not self.code:
+            self.code = nieuwe_code('K')
+            while Kist.objects.filter(organisatie=self.organisatie, code=self.code).exists():
+                self.code = nieuwe_code('K')
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse('inventaris:kist_detail', args=[self.pk])
+
+    def inhoud_per_artikel(self):
+        """{artikel: aantal} van wat in de kist hoort."""
+        res = {}
+        for i in self.inhoud.all():
+            res[i.artikel] = res.get(i.artikel, 0) + (1 if i.toestel_id else i.aantal)
+        return res
+
+    @property
+    def samenvatting(self):
+        return ', '.join(f'{n:g} × {a}' for a, n in self.inhoud_per_artikel().items()) or 'leeg'
+
+
+class KistInhoud(models.Model):
+    """Wat in een kist hoort: een specifiek toestel (met serienummer) of een aantal van een artikel."""
+
+    kist = models.ForeignKey(Kist, on_delete=models.CASCADE, related_name='inhoud')
+    artikel = models.ForeignKey(Artikel, on_delete=models.CASCADE, related_name='in_kisten')
+    toestel = models.ForeignKey(Toestel, null=True, blank=True, on_delete=models.CASCADE, related_name='in_kist')
+    aantal = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ['artikel__naam', 'toestel__serienummer']
+        verbose_name = 'kistinhoud'
+        verbose_name_plural = 'kistinhoud'
+        constraints = [
+            # een toestel zit in hoogstens één kist
+            models.UniqueConstraint(fields=['toestel'], condition=models.Q(toestel__isnull=False),
+                                    name='toestel_in_een_kist'),
+            models.UniqueConstraint(fields=['kist', 'artikel'], condition=models.Q(toestel__isnull=True),
+                                    name='artikel_eenmaal_per_kist'),
+        ]
+
+    def __str__(self):
+        return str(self.toestel) if self.toestel_id else f'{self.aantal} × {self.artikel}'
+
+
+def zoek_kist(organisatie, code):
+    code = (code or '').strip()
+    return Kist.objects.filter(organisatie=organisatie, code__iexact=code).first() if code else None
+
+
 def zoek_code(organisatie, code):
     """Zoekt een toestel of artikel op scancode, serienummer of RFID/NFC-tag."""
     code = (code or '').strip()

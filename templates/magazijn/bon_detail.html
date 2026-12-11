@@ -93,6 +93,37 @@
     </div></div>
     {% endif %}
 
+    {% if kisten_op_bon or kist_voorstel or kisten_vrij %}
+    <div class="card mb-3" id="kisten"><div class="card-header"><i class="bi bi-archive"></i> Kisten</div><div class="card-body">
+      {% if kist_voorstel and schrijfrechten.uitleverbonnen %}
+      <form method="post" action="{% url 'magazijn:kisten_toevoegen' bon.pk %}" class="mb-3">{% csrf_token %}
+        <div class="small text-muted mb-2">Voorstel voor wat nog mee moet: vink aan wat je wil gebruiken.</div>
+        {% for v in kist_voorstel %}
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="kist" value="{{ v.kist.pk }}" id="kv{{ v.kist.pk }}" checked>
+          <label class="form-check-label" for="kv{{ v.kist.pk }}"><b>{{ v.kist }}</b> <span class="small text-muted">{{ v.inhoud }}</span>
+          {% if v.problemen %}<span class="small text-warning d-block"><i class="bi bi-exclamation-triangle"></i> onvolledig: {{ v.problemen|join:"; " }}</span>{% endif %}</label></div>
+        {% endfor %}
+        <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-plus-lg"></i> Aangevinkte kisten op de bon</button>
+      </form>
+      {% endif %}
+      {% if kisten_op_bon %}
+      <ul class="list-group mb-3">{% for x in kisten_op_bon %}
+        <li class="list-group-item d-flex align-items-center gap-2"><i class="bi bi-archive"></i>
+          <a href="{{ x.kist.get_absolute_url }}" class="fw-semibold">{{ x.kist }}</a>
+          <span class="small text-muted">{{ x.stuks|getal }} stuk(s)</span>
+          {% if bon.status == 'concept' %}<span class="badge {% if x.geladen == x.regels %}text-bg-success{% else %}text-bg-secondary{% endif %} ms-auto">{{ x.geladen }}/{{ x.regels }} geladen</span>
+            {% if schrijfrechten.uitleverbonnen %}<form method="post" action="{% url 'magazijn:kist_van_bon' bon.pk x.kist.pk %}">{% csrf_token %}<button class="btn btn-sm btn-dark" title="Kist van de bon halen"><i class="bi bi-x-lg"></i></button></form>{% endif %}{% endif %}
+        </li>{% endfor %}</ul>
+      {% endif %}
+      {% if kisten_vrij and schrijfrechten.uitleverbonnen %}
+      <form method="post" action="{% url 'magazijn:kisten_toevoegen' bon.pk %}" class="d-flex gap-2">{% csrf_token %}
+        <select name="kist" class="form-select form-select-sm" data-zoek="ja"><option value="">Andere kist kiezen…</option>{% for k in kisten_vrij %}<option value="{{ k.pk }}">{{ k }} – {{ k.samenvatting }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-dark">Toevoegen</button></form>
+      <div class="form-text">Of scan de QR-code van de kist hierboven: dan staat ze meteen als geladen op de bon.</div>
+      {% endif %}
+    </div></div>
+    {% endif %}
+
     <div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><span><i class="bi bi-box-seam"></i> Materiaal op deze bon</span>
       {% if bon.status == 'concept' and regels %}
         <span class="ms-auto small"><span id="laad-teller" class="fw-semibold">{{ geladen|getal }}</span> / <span id="laad-totaal">{{ te_laden|getal }}</span> geladen</span>
@@ -112,7 +143,7 @@
               {% elif r.geladen %}<i class="bi bi-check-square-fill text-groen"></i>{% endif %}
               {% if r.aantal_geladen and not r.geladen %}<div class="small text-warning laad-deel">{{ r.aantal_geladen|getal }}/{{ r.aantal|getal }}</div>{% endif %}
             </td>{% endif %}
-            <td>{{ r.artikel }}{% if r.extern %} <span class="badge text-bg-info">extern</span>{% endif %}{% if r.opmerking %}<div class="small text-muted">{{ r.opmerking }}</div>{% endif %}</td>
+            <td>{{ r.artikel }}{% if r.extern %} <span class="badge text-bg-info">extern</span>{% endif %}{% if r.kist %} <span class="badge text-bg-dark border fw-normal"><i class="bi bi-archive"></i> {{ r.kist }}</span>{% endif %}{% if r.opmerking %}<div class="small text-muted">{{ r.opmerking }}</div>{% endif %}</td>
             <td class="small">{% if r.toestel %}<a href="{{ r.toestel.get_absolute_url }}">{{ r.toestel.serienummer|default:r.toestel.code }}</a>{% else %}–{% endif %}</td>
             <td class="text-end">{% if bon.status == 'concept' and not r.toestel and schrijfrechten.uitleverbonnen %}
               <form method="post" action="{% url 'magazijn:regel_aanpassen' r.pk %}" class="d-inline-flex gap-1">{% csrf_token %}<input name="aantal" type="number" min="1" step="any" value="{{ r.aantal|stringformat:'s' }}" class="form-control form-control-sm text-end" style="width:80px" onchange="this.form.submit()"></form>

@@ -12,5 +12,5 @@
 </style></head><body>
 <div class="knop"><button onclick="window.print()">Afdrukken</button> {{ labels|length }} label(s) – formaat 62 × 29 mm (Brother/Dymo)</div>
 <div class="labels">
-{% for l in labels %}<div class="label">{{ l.svg|safe }}<div><div class="naam">{{ l.naam }}</div>{% if l.sn %}<div class="sn">S/N {{ l.sn }}</div>{% endif %}<div class="code">{{ l.code }}</div><div class="merk">{{ org }}</div></div></div>{% endfor %}
+{% for l in labels %}<div class="label">{{ l.svg|safe }}<div><div class="naam">{{ l.naam }}</div>{% if l.sn %}<div class="sn">S/N {{ l.sn }}</div>{% endif %}{% if l.info %}<div class="sn">{{ l.info }}</div>{% endif %}<div class="code">{{ l.code }}</div><div class="merk">{{ org }}</div></div></div>{% endfor %}
 </div></body></html>
