@@ -1,0 +1,9 @@
+{# Klein kaartje bij een adres. Gebruik: {% include 'core/_kaart.html' with adres=... %} #}
+{% if adres %}<div class="kaartje">
+  <iframe src="https://maps.google.com/maps?q={{ adres|urlencode:'' }}&amp;z=15&amp;output=embed" loading="lazy" title="Kaart van {{ adres }}" allowfullscreen></iframe>
+  <div class="d-flex gap-3 small mt-2 flex-wrap">
+    <a href="https://www.google.com/maps/search/?api=1&amp;query={{ adres|urlencode:'' }}" target="_blank" rel="noopener"><i class="bi bi-map"></i> Google Maps</a>
+    <a href="https://www.google.com/maps/dir/?api=1&amp;destination={{ adres|urlencode:'' }}" target="_blank" rel="noopener"><i class="bi bi-sign-turn-right"></i> Route</a>
+    <a href="https://waze.com/ul?q={{ adres|urlencode:'' }}&amp;navigate=yes" target="_blank" rel="noopener"><i class="bi bi-cursor"></i> Waze</a>
+  </div>
+</div>{% endif %}

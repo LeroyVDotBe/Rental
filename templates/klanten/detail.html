@@ -27,6 +27,7 @@
         {% if klant.octopus_klantcode %}<dt>Octopus</dt><dd>{{ klant.octopus_klantcode }}</dd>{% endif %}
         {% if rechten.prijzen or rechten.offertes %}<dt>Omzet (offertes)</dt><dd>{{ omzet_offertes|euro }}</dd>{% endif %}
       </dl>
+      {% include 'core/_kaart.html' with adres=klant.kaart_adres %}
       {% if klant.notities %}<p class="small mt-3 mb-0">{{ klant.notities|linebreaksbr }}</p>{% endif %}
     </div></div>
     <div class="card"><div class="card-header d-flex"><span><i class="bi bi-person-lines-fill"></i> Contactpersonen</span>

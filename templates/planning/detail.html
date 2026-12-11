@@ -38,7 +38,7 @@
         <dt>{% if o.type == 'verhuur' %}Ophaling{% else %}Start opbouw{% endif %}</dt><dd>{{ o.opbouw_start|date:"D d/m/Y H:i" }}</dd>
         {% if o.event_start %}<dt>Evenement</dt><dd>{{ o.event_start|date:"D d/m H:i" }} → {{ o.event_einde|date:"D d/m H:i" }}</dd>{% endif %}
         <dt>{% if o.type == 'verhuur' %}Terugbrengen{% else %}Einde afbraak{% endif %}</dt><dd>{{ o.afbraak_einde|date:"D d/m/Y H:i" }}</dd>
-        <dt>Locatie</dt><dd>{{ o.locatie_naam|default:"–" }}{% if o.locatie_adres %}<br>{{ o.locatie_adres }} <a href="https://maps.google.com/?q={{ o.locatie_adres|urlencode }}" target="_blank"><i class="bi bi-map"></i></a>{% endif %}</dd>
+        <dt>Locatie</dt><dd>{{ o.locatie_naam|default:"–" }}{% if o.locatie_adres %}<br>{{ o.locatie_adres }}{% endif %}</dd>
         {% if o.contactpersoon %}<dt>Contact</dt><dd>{{ o.contactpersoon.naam }}{% if o.contactpersoon.telefoon %}<br><a href="tel:{{ o.contactpersoon.telefoon }}">{{ o.contactpersoon.telefoon }}</a>{% endif %}</dd>{% endif %}
         {% if o.projectleider %}<dt>Projectleider</dt><dd>{{ o.projectleider }}</dd>{% endif %}
         {% if not freelancer %}
@@ -46,6 +46,7 @@
         {% if offerte %}<dt>Offerte</dt><dd><a href="{{ offerte.get_absolute_url }}">{{ offerte.nummer }}</a>{% if rechten.prijzen or rechten.offertes %} ({{ offerte.totaal_excl|euro }} excl.){% endif %}</dd>{% endif %}
         {% endif %}
       </dl>
+      {% include 'core/_kaart.html' with adres=o.locatie_adres %}
       {% if o.opmerkingen %}<div class="small mt-3 p-2 rounded" style="background:var(--sl-surface-2)">{{ o.opmerkingen|linebreaksbr }}</div>{% endif %}
       {% if o.interne_notities and not freelancer %}<div class="small mt-2 text-muted"><i class="bi bi-lock"></i> {{ o.interne_notities|linebreaksbr }}</div>{% endif %}
     </div></div>

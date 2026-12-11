@@ -49,6 +49,13 @@ class Klant(OrganisatieModel):
         return [r for r in [self.straat, f'{self.postcode} {self.gemeente}'.strip(), self.land] if r]
 
     @property
+    def kaart_adres(self):
+        """Adres op één regel voor een kaart, of '' als er geen straat of gemeente is."""
+        if not (self.straat or self.gemeente):
+            return ''
+        return ', '.join(self.adres_regels)
+
+    @property
     def standaard_btw(self):
         return 21 if self.btw_regime == self.BtwRegime.NORMAAL else 0
 

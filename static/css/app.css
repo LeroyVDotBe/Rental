@@ -228,3 +228,8 @@ details > summary { cursor: pointer; }
 .qr-wit { background: #fff; padding: 8px; border-radius: 10px; display: inline-block; }
 .qr-wit svg { width: 200px; height: 200px; display: block; }
 .herstelcodes { columns: 2; font-size: 1.05rem; letter-spacing: .06em; }
+
+/* Kaartje bij een adres (Google Maps); in het donkere thema gedimd zodat het niet fel oplicht */
+.kaartje iframe { width: 100%; height: 190px; border: 0; border-radius: 10px; display: block;
+  background: var(--sl-surface-2, #222); filter: invert(.9) hue-rotate(180deg) brightness(.95) contrast(.9); }
+.kaartje { margin-top: .75rem; }

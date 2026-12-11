@@ -58,7 +58,7 @@
       {% if o.event_start %}<dt>Evenement</dt><dd>{{ o.event_start|date:"d/m H:i" }} → {{ o.event_einde|date:"d/m H:i" }}</dd>{% endif %}
       <dt>Opgemaakt door</dt><dd>{{ o.opgemaakt_door|default:"–" }}</dd>
       {% if o.octopus_nummer %}<dt>Octopus</dt><dd>{{ o.octopus_nummer }}</dd>{% endif %}
-    </dl></div></div>
+    </dl>{% include 'core/_kaart.html' with adres=o.locatie_adres %}</div></div>
   </div>
 </div>
 {% endblock %}

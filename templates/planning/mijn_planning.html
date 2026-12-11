@@ -16,7 +16,7 @@
     <div class="small">{{ t.functie|default:"" }}</div>
     <div class="small mt-2"><i class="bi bi-clock"></i> {{ t.start|date:"d/m H:i" }} → {{ t.einde|date:"d/m H:i" }}</div>
     {% if t.opdracht.locatie_naam or t.opdracht.locatie_adres %}<div class="small"><i class="bi bi-geo-alt"></i> {{ t.opdracht.locatie_naam }} {{ t.opdracht.locatie_adres }}
-      {% if t.opdracht.locatie_adres %}<a href="https://maps.google.com/?q={{ t.opdracht.locatie_adres|urlencode }}" target="_blank">kaart</a>{% endif %}</div>{% endif %}
+      </div>{% include 'core/_kaart.html' with adres=t.opdracht.locatie_adres %}{% endif %}
     {% if not t.bevestigd %}<form method="post" action="{% url 'planning:crew_bevestig' t.pk %}" class="mt-3">{% csrf_token %}<input type="hidden" name="volgende" value="{% url 'planning:mijn' %}">
       <button class="btn btn-sm btn-primary"><i class="bi bi-check-lg"></i> Bevestigen</button></form>{% endif %}
   </div></div></div>
