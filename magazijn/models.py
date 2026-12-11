@@ -65,6 +65,8 @@ class Uitleverbon(OrganisatieModel):
         verwerkt = sum(r.aantal_retour + r.aantal_ontbrekend for r in regels)
         if buiten == 0:
             self.status = self.Status.RETOUR
+            from django.utils import timezone
+            self.kisten.filter(terug_op__isnull=True).update(terug_op=timezone.now())
         elif verwerkt > 0:
             self.status = self.Status.DEELS_RETOUR
         else:
@@ -113,6 +115,28 @@ class BonRegel(models.Model):
         if self.bon.status == Uitleverbon.Status.CONCEPT or self.is_verbruik:
             return 0
         return max(self.aantal - self.aantal_retour - self.aantal_ontbrekend, 0)
+
+
+class BonKist(models.Model):
+    """Een kist die met een bon meegaat. Zegt hoeveel kisten buiten zijn, niet welke toestellen erin zitten."""
+
+    bon = models.ForeignKey(Uitleverbon, on_delete=models.CASCADE, related_name='kisten')
+    kist = models.ForeignKey('inventaris.Kist', on_delete=models.CASCADE, related_name='bonkisten')
+    geladen = models.BooleanField(default=False)
+    terug_op = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['kist__naam']
+        verbose_name = 'kist op bon'
+        verbose_name_plural = 'kisten op bon'
+        constraints = [models.UniqueConstraint(fields=['bon', 'kist'], name='kist_eenmaal_per_bon')]
+
+    def __str__(self):
+        return f'{self.kist} op {self.bon}'
+
+    @property
+    def buiten(self):
+        return self.bon.status != Uitleverbon.Status.CONCEPT and self.terug_op is None
 
 
 class Retourbeweging(models.Model):

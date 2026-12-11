@@ -9,9 +9,9 @@
     {% if schrijfrechten.inventaris %}<a href="{% url 'inventaris:kist_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nieuwe kist</a>{% endif %}
   </div>
 </div>
-<p class="text-muted" style="max-width:820px">Flightcases, kabelkisten, … met een vaste inhoud. Op een uitleverbon scan je de kist en gaat de hele inhoud mee; bij het retour scan je de kist opnieuw. Op de bon stelt de app zelf kisten voor, bv. 3 kisten van 4 voor 12 moving heads.</p>
+<p class="text-muted" style="max-width:820px">Flightcases, kabelkisten, … met hun inhoud in aantallen. Op een uitleverbon scan je de kist: materiaal op aantal (kabels, klemmen) gaat meteen mee, toestellen met een serienummer scan je apart, in welke kist ze ook zitten. Op de bon stelt de app zelf kisten voor, bv. 3 kisten van 4 voor 12 moving heads.</p>
 <form class="d-flex gap-2 mb-3" style="max-width:520px">
-  <input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op naam, code of inhoud">
+  <input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Zoek op naam, code, RFID-tag of inhoud">
   <button class="btn btn-sm btn-dark">Zoeken</button>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
@@ -22,7 +22,7 @@
       <td><a href="{{ k.get_absolute_url }}" class="fw-semibold">{{ k.naam }}</a><div class="small text-muted font-monospace">{{ k.code }}</div></td>
       <td class="small">{{ k.samenvatting }}</td>
       <td class="d-none d-md-table-cell small">{{ k.locatie|default:"–" }}</td>
-      <td>{% if k.c_bezet %}<span class="badge text-bg-info">Op een bon</span>{% elif k.c_problemen %}<span class="badge text-bg-warning" title="{{ k.c_problemen|join:'; ' }}">Onvolledig ({{ k.c_problemen|length }})</span>{% else %}<span class="badge text-bg-success">Compleet</span>{% endif %}
+      <td>{% if k.c_bezet %}<span class="badge text-bg-info">Op een bon / buiten</span>{% else %}<span class="badge text-bg-success">In het magazijn</span>{% endif %}
         {% if not k.actief %}<span class="badge text-bg-secondary">inactief</span>{% endif %}</td>
     </tr>
   {% empty %}

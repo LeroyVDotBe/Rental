@@ -37,6 +37,7 @@
     <td class="r">{% if r.aantal_retour %}{{ r.aantal_retour|getal }}{% endif %}</td><td class="r">{% if r.aantal_ontbrekend %}{{ r.aantal_ontbrekend|getal }}{% endif %}</td><td class="c">[&nbsp;&nbsp;&nbsp;]</td></tr>{% endfor %}
   {% endfor %}
 </table>
+{% if kisten %}<p class="klein"><b>Kisten ({{ kisten|length }}):</b> {% for k in kisten %}{{ k.kist }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if bon.opmerkingen %}<p>{{ bon.opmerkingen|linebreaksbr }}</p>{% endif %}
 <br>
 <table><tr>

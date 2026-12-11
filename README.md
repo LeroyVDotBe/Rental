@@ -61,7 +61,7 @@ in de projectmap.
 | App | Inhoud |
 |-----|--------|
 | `accounts` | Gebruikers, organisaties, rollen per organisatie met instelbare rechten (modules in `accounts/rollen.py`), uitnodigingen, organisatiewissel |
-| `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen, kisten/flightcases met vaste inhoud |
+| `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen, kisten/flightcases met hun inhoud in aantallen |
 | `klanten` | Bedrijven/particulieren, contactpersonen, btw-regime, historiek |
 | `planning` | Opdrachten (crew of losse verhuur), kalender dag/week/maand, reserveringen met controle op dubbele boekingen, externe inhuur, crew |
 | `offertes` | Offertes met materiaal/verbruik/personeel/transport, kortingen, Belgische btw, PDF, online laten ondertekenen via een link, omzetten naar opdracht |
@@ -87,11 +87,15 @@ in de projectmap.
 
 ## Kisten en online tekenen
 
-- **Kisten** (*Inventaris → Kisten*): een flightcase of kabelkist met vaste inhoud (toestellen met serienummer
-  of aantallen). Met *Nog zo'n kist* maak je snel MH-kist 2, 3, ... met vrije toestellen. Op een
-  conceptbon stelt de app kisten voor voor wat nog mee moet, zonder meer mee te geven dan nodig
-  (12 moving heads met kisten van 4 = 3 kisten). Een kist scannen bij het laden of bij het retour
-  verwerkt de hele inhoud. Onvolledige kisten (defect toestel, toestel op een andere bon) worden gemeld.
+- **Kisten** (*Inventaris → Kisten*): een flightcase of kabelkist met haar inhoud in aantallen
+  ("4 × Moving head", "50 × XLR 10 m"). Een kist onthoudt geen serienummers: welke toestellen meegaan,
+  blijkt uit wat er gescand wordt, in welke kist ze ook zitten. Zit er minder in, pas dan het aantal aan
+  en print het label of A4-blad opnieuw. Op een conceptbon stelt de app kisten voor, zonder meer mee te
+  geven dan nodig (12 moving heads met kisten van 4 = 3 kisten). Een kist scannen bij het laden zet de
+  kist op de bon en neemt het materiaal op aantal mee; de bon toont hoeveel toestellen er nog gescand
+  moeten worden. Bij het retour boekt de kist het materiaal op aantal terug; toestellen scan je apart.
+  Kisten en toestellen kunnen een RFID-tag hebben; het scanveld aanvaardt ook een hele reeks codes in
+  één keer (RFID-poort of plakken). Wat daarna nog bij "Nog buiten" staat, is niet teruggekomen.
 - **Offerte online ondertekenen**: bij een offerte maak je een geheime link (of mail je die naar de klant).
   De klant bekijkt de offerte zonder account, downloadt de PDF en tekent of weigert. Na het tekenen
   staat de offerte op *Aanvaard*, wordt de getekende PDF bewaard en kan de offerte niet meer gewijzigd

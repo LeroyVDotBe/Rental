@@ -1056,16 +1056,15 @@ class KistTest(Basis):
 
     def test_kist_vullen_en_kopie(self):
         from inventaris.models import Kist
-        self.assertEqual(self.k1.inhoud.filter(toestel__isnull=False).count(), 4)
+        self.assertEqual(self.k1.inhoud_per_artikel(), {self.mh: 4})
         self.client.post(f'/inventaris/kisten/{self.k1.pk}/kopie/')
         k2 = Kist.objects.get(organisatie=self.sl, naam='MH-kist 2')
-        self.assertEqual(k2.inhoud.count(), 4)
-        # andere toestellen dan in kist 1
-        self.assertFalse(set(k2.inhoud.values_list('toestel', flat=True)) &
-                         set(self.k1.inhoud.values_list('toestel', flat=True)))
-        # geen vrije toestellen meer voor een derde kist
-        r = self.client.post(f'/inventaris/kisten/{k2.pk}/kopie/', follow=True)
-        self.assertContains(r, 'Niet genoeg vrije toestellen')
+        self.assertEqual(k2.inhoud_per_artikel(), {self.mh: 4})
+        # er zitten er maar 2 in: aantal aanpassen
+        i = self.k1.inhoud.get()
+        self.client.post(f'/inventaris/kisten/{self.k1.pk}/', {'wijzig': i.pk, 'aantal': 2})
+        self.assertEqual(self.k1.inhoud_per_artikel(), {self.mh: 2})
+        self.assertContains(self.client.get(f'/inventaris/kisten/blad/?k={self.k1.pk}'), '2×')
         # scannen van de kistcode opent de kist
         self.assertRedirects(self.client.get(f'/scan/{self.k1.code}/'), self.k1.get_absolute_url())
 
@@ -1078,52 +1077,63 @@ class KistTest(Basis):
         gekozen, rest = voorstel(self.sl, {self.mh: 6})  # nooit meer meegeven dan nodig
         self.assertEqual(len(gekozen), 1)
         self.assertEqual(rest, {self.mh: 2})
-        # een defect toestel maakt de kist onvolledig: ze wordt nog voorgesteld, maar met 3
-        t = self.k1.inhoud.first().toestel
-        t.status = 'defect'
-        t.save()
-        gekozen, rest = voorstel(self.sl, {self.mh: 8})
-        self.assertEqual(sum(sum(inh.values()) for _, inh, _ in gekozen), 7)
-        self.assertTrue(any(p for _, _, p in gekozen))
 
     def test_kisten_op_bon_laden_en_retour(self):
+        from inventaris.kisten import bezet
         from inventaris.models import Kist
+        from magazijn.models import BonKist
         o = Opdracht.objects.get(titel='Verhuur verjaardagsfeest')
-        # speakerkist met de 2 topspeakers die nodig zijn en een kabelkist met 4 XLR
+        # speakerkist voor 2 topspeakers (serienummers) en een kabelkist met 4 XLR (op aantal)
         self.client.post('/inventaris/kisten/nieuw/', {'naam': 'Speakerkist', 'actief': 'on'})
         sk = Kist.objects.get(organisatie=self.sl, naam='Speakerkist')
         self.client.post(f'/inventaris/kisten/{sk.pk}/', {'artikel': self.top.pk, 'aantal': 2})
-        self.client.post('/inventaris/kisten/nieuw/', {'naam': 'Kabelkist', 'actief': 'on'})
+        self.client.post('/inventaris/kisten/nieuw/', {'naam': 'Kabelkist', 'actief': 'on', 'rfid_tag': 'E200-KK'})
         kk = Kist.objects.get(organisatie=self.sl, naam='Kabelkist')
         self.client.post(f'/inventaris/kisten/{kk.pk}/', {'artikel': self.xlr.pk, 'aantal': 4})
 
         self.client.post(f'/magazijn/bonnen/nieuw/{o.pk}/', {
-            'omschrijving': 'Ophaling', 'vul_aan': 'on',
+            'omschrijving': 'Ophaling',
             'datum_uit': timezone.localtime().strftime('%Y-%m-%dT%H:%M'),
             'verwacht_retour': timezone.localtime(o.afbraak_einde).strftime('%Y-%m-%dT%H:%M')})
         bon = Uitleverbon.objects.get(opdracht=o)
         r = self.client.get(bon.get_absolute_url())
         voorgesteld = {v['kist'] for v in r.context['kist_voorstel']}
         self.assertEqual(voorgesteld, {sk, kk})  # MH-kist niet: geen moving heads nodig
-        self.client.post(f'/magazijn/bonnen/{bon.pk}/kisten/', {'kist': [sk.pk, kk.pk]})
-        self.assertEqual(bon.regels.filter(kist=sk).count(), 2)
-        # de losse XLR-regel (4, automatisch aangevuld) zit nu in de kabelkist
-        self.assertEqual(sum(r.aantal for r in bon.regels.filter(artikel=self.xlr)), 4)
-        self.assertFalse(bon.regels.filter(artikel=self.xlr, kist__isnull=True).exists())
-        # kist scannen = hele inhoud geladen
+        self.client.post(f'/magazijn/bonnen/{bon.pk}/kisten/', {'kist': [sk.pk]})
+        # de speakerkist brengt geen serienummers mee: die worden gescand
+        self.assertTrue(BonKist.objects.filter(bon=bon, kist=sk).exists())
+        self.assertFalse(bon.regels.filter(kist=sk).exists())
+        r = self.client.get(bon.get_absolute_url())
+        self.assertEqual([(x['verwacht'], x['gescand']) for x in r.context['kist_verwachting']], [(2, 0)])
+        self.assertNotIn(sk, {v['kist'] for v in r.context['kist_voorstel']})
+        # RFID-poort: kabelkist-tag en twee willekeurige topspeakers in één keer
+        t1, t2 = self.top.toestellen.filter(status='beschikbaar')[:2]
+        self.client.post(f'/magazijn/bonnen/{bon.pk}/scan/', {'codes': f'E200-KK\n{t1.code}\n{t2.serienummer or t2.code}'})
+        self.assertTrue(BonKist.objects.get(bon=bon, kist=kk).geladen)
+        self.assertEqual(sum(r.aantal for r in bon.regels.filter(artikel=self.xlr, kist=kk)), 4)
+        self.assertEqual(set(bon.regels.filter(toestel__isnull=False).values_list('toestel', flat=True)), {t1.pk, t2.pk})
         self.client.post(f'/magazijn/bonnen/{bon.pk}/scan/', {'code': sk.code})
-        self.assertTrue(all(r.geladen for r in bon.regels.filter(kist=sk)))
-        # een kist kan niet op twee bonnen tegelijk
-        from inventaris.kisten import bezet
-        self.assertIn(sk.pk, bezet(self.sl)[0])
+        self.assertTrue(BonKist.objects.get(bon=bon, kist=sk).geladen)
+        self.assertIn(sk.pk, bezet(self.sl))  # een kist kan niet op twee bonnen tegelijk
 
         self.client.post(f'/magazijn/bonnen/{bon.pk}/uitgeven/')
         bon.refresh_from_db()
         self.assertEqual(bon.status, 'uitgegeven')
-        self.client.post('/magazijn/retour/', {'code': sk.code, 'opdracht': o.pk})
-        self.assertFalse(any(r.buiten for r in bon.regels.filter(kist=sk)))
-        self.assertTrue(all(t.status == 'beschikbaar' for t in self.top.toestellen.filter(in_kist__kist=sk)))
+        self.assertContains(self.client.get(f'/magazijn/bonnen/{bon.pk}/'), 'buiten')
         self.assertEqual(self.client.get(f'/magazijn/bonnen/{bon.pk}/pdf/').status_code, 200)
+        # retour: de kabelkist en één topspeaker komen binnen; de andere ontbreekt
+        self.client.post('/magazijn/retour/', {'codes': f'{kk.code}\n{t1.code}', 'opdracht': o.pk})
+        self.assertFalse(any(r.buiten for r in bon.regels.filter(kist=kk)))
+        self.assertIsNotNone(BonKist.objects.get(bon=bon, kist=kk).terug_op)
+        t1.refresh_from_db()
+        self.assertEqual(t1.status, 'beschikbaar')
+        nog = self.client.get(f'/magazijn/retour/?opdracht={o.pk}').context['nog_buiten']
+        self.assertEqual([r.toestel_id for r in nog], [t2.pk])
+        # alles terug: ook de speakerkist staat dan als terug
+        self.client.post('/magazijn/retour/', {'code': t2.code, 'opdracht': o.pk})
+        bon.refresh_from_db()
+        self.assertEqual(bon.status, 'retour')
+        self.assertFalse(bezet(self.sl))
 
     def test_kistenhint_op_opdracht(self):
         from planning.models import Reservering

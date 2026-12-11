@@ -35,6 +35,15 @@
         </div>
         <div class="form-text">"Beschadigd" geldt enkel voor de volgende scan en maakt automatisch een schademelding aan.</div>
       </form>
+      <details class="mt-3">
+        <summary class="small text-muted">Meerdere codes tegelijk (RFID-lezer, lijst plakken)</summary>
+        <form method="post" class="mt-2">{% csrf_token %}
+          <input type="hidden" name="opdracht" value="{{ opdracht.pk|default:'' }}">
+          <textarea class="form-control form-control-sm font-monospace" name="codes" rows="4" placeholder="Eén code per regel, of gescheiden door komma's"></textarea>
+          <button class="btn btn-sm btn-dark mt-2"><i class="bi bi-broadcast"></i> Alles terugboeken</button>
+          <div class="form-text">Alles wordt als "in orde" teruggeboekt. Wat daarna rechts nog bij "Nog buiten" staat, is niet teruggekomen.</div>
+        </form>
+      </details>
     </div></div>
 
     <div class="card"><div class="card-header d-flex align-items-center"><span><i class="bi bi-clock-history"></i> Laatste scans</span>

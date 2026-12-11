@@ -20,42 +20,35 @@
       <div class="text-center mb-3"><img src="{% url 'inventaris:qr' kist.code %}" alt="QR" style="width:140px;background:#fff;padding:6px;border-radius:8px"></div>
       <dl class="dl-grid small">
         <dt>Code</dt><dd class="font-monospace">{{ kist.code }}</dd>
+        {% if kist.rfid_tag %}<dt>RFID-tag</dt><dd class="font-monospace">{{ kist.rfid_tag }}</dd>{% endif %}
         <dt>Locatie</dt><dd>{{ kist.locatie|default:"–" }}</dd>
         {% if kist.gewicht_kg %}<dt>Gewicht leeg</dt><dd>{{ kist.gewicht_kg }} kg</dd>{% endif %}
         {% if kist.omschrijving %}<dt>Omschrijving</dt><dd>{{ kist.omschrijving }}</dd>{% endif %}
-        <dt>Status</dt><dd>{% if op_bon %}<span class="badge text-bg-info">Op een bon</span>{% elif problemen %}<span class="badge text-bg-warning">Onvolledig</span>{% else %}<span class="badge text-bg-success">Compleet</span>{% endif %}{% if not kist.actief %} <span class="badge text-bg-secondary">inactief</span>{% endif %}</dd>
+        <dt>Status</dt><dd>{% if op_bon %}<span class="badge text-bg-info">Op een bon / buiten</span>{% else %}<span class="badge text-bg-success">In het magazijn</span>{% endif %}{% if not kist.actief %} <span class="badge text-bg-secondary">inactief</span>{% endif %}</dd>
       </dl>
-      {% if problemen %}<ul class="small text-warning mb-0 ps-3">{% for p in problemen %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
     </div></div>
     {% if bonnen %}<div class="card"><div class="card-header"><i class="bi bi-clock-history"></i> Laatste bonnen</div>
-      <ul class="list-group list-group-flush small">{% for b in bonnen %}<a class="list-group-item list-group-item-action" href="{% url 'magazijn:bon_detail' b.0 %}">{{ b.1 }} · {{ b.2 }} <span class="text-muted">{{ b.4|date:"d/m/Y" }}</span></a>{% endfor %}</ul></div>{% endif %}
+      <ul class="list-group list-group-flush small">{% for b in bonnen %}<a class="list-group-item list-group-item-action" href="{{ b.bon.get_absolute_url }}">{{ b.bon.nummer }} · {{ b.bon.opdracht.titel }} <span class="text-muted">{{ b.bon.datum_uit|date:"d/m/Y" }}</span>{% if b.buiten %} <span class="badge text-bg-info">buiten</span>{% endif %}</a>{% endfor %}</ul></div>{% endif %}
   </div>
   <div class="col-lg-8">
     <div class="card mb-3"><div class="card-header"><i class="bi bi-box-seam"></i> Inhoud</div>
       <div class="table-responsive"><table class="table mb-0">
-        <thead><tr><th>Artikel</th><th>Toestel / aantal</th><th class="d-none d-md-table-cell">Status</th><th></th></tr></thead>
+        <thead><tr><th>Artikel</th><th style="width:220px">Aantal</th><th></th></tr></thead>
         <tbody>
         {% for i in inhoud %}
-          <tr><td><a href="{{ i.artikel.get_absolute_url }}">{{ i.artikel }}</a></td>
-            <td>{% if i.toestel %}<a href="{{ i.toestel.get_absolute_url }}">{{ i.toestel.serienummer|default:i.toestel.code }}</a>{% else %}{{ i.aantal }} {{ i.artikel.eenheid }}{% endif %}</td>
-            <td class="d-none d-md-table-cell small">{% if i.toestel %}{{ i.toestel.get_status_display }}{% endif %}</td>
+          <tr><td><a href="{{ i.artikel.get_absolute_url }}">{{ i.artikel }}</a>{% if i.artikel.is_serie %} <i class="bi bi-upc-scan text-muted" title="Met serienummers: die scan je bij het laden"></i>{% endif %}</td>
+            <td>{% if kan_schrijven %}<form method="post" class="d-flex gap-1 align-items-center">{% csrf_token %}<input type="number" name="aantal" min="0" max="9999" value="{{ i.aantal }}" class="form-control form-control-sm" style="max-width:90px"><span class="small text-muted">{{ i.artikel.eenheid }}</span><button name="wijzig" value="{{ i.pk }}" class="btn btn-sm btn-dark" title="Aantal opslaan"><i class="bi bi-check-lg"></i></button></form>{% else %}{{ i.aantal }} {{ i.artikel.eenheid }}{% endif %}</td>
             <td class="text-end">{% if kan_schrijven %}<form method="post" class="d-inline">{% csrf_token %}<button name="verwijder" value="{{ i.pk }}" class="btn btn-sm btn-dark" title="Uit de kist halen"><i class="bi bi-x-lg"></i></button></form>{% endif %}</td></tr>
-        {% empty %}<tr><td colspan="4" class="leeg">Deze kist is nog leeg.</td></tr>{% endfor %}
-        </tbody></table></div></div>
+        {% empty %}<tr><td colspan="3" class="leeg">Deze kist is nog leeg.</td></tr>{% endfor %}
+        </tbody></table></div>
+      <div class="card-footer small text-muted">De kist onthoudt enkel <b>hoeveel</b> erin zit. Welke toestellen (serienummers) meegaan, scan je bij het laden: in welke kist ze zitten maakt niet uit. Zit er minder in dan normaal? Pas het aantal aan en print het label opnieuw.</div></div>
     {% if kan_schrijven %}
-    <div class="row g-3">
-      <div class="col-md-7"><div class="card h-100"><div class="card-header">Artikel toevoegen</div><div class="card-body">
-        <form method="post">{% csrf_token %}
-          <div class="mb-2">{{ form.artikel }}</div>
-          <div class="d-flex gap-2 align-items-start"><div style="max-width:120px">{{ form.aantal }}</div><button class="btn btn-primary">Toevoegen</button></div>
-          <div class="form-text">{{ form.aantal.help_text }}</div>
-        </form></div></div></div>
-      <div class="col-md-5"><div class="card h-100"><div class="card-header">Toestel scannen</div><div class="card-body">
-        <form method="post" class="d-flex gap-2">{% csrf_token %}
-          <input class="form-control" name="code" placeholder="Scancode of serienummer" autocomplete="off">
-          <button class="btn btn-dark" name="scan" value="1"><i class="bi bi-upc-scan"></i></button></form>
-        <div class="form-text">Een specifiek toestel in deze kist steken.</div></div></div></div>
-    </div>
+    <div class="card"><div class="card-header">Artikel toevoegen</div><div class="card-body">
+      <form method="post">{% csrf_token %}
+        <div class="mb-2">{{ form.artikel }}</div>
+        <div class="d-flex gap-2 align-items-start"><div style="max-width:120px">{{ form.aantal }}</div><button class="btn btn-primary">Toevoegen</button></div>
+        <div class="form-text">{{ form.aantal.help_text }}</div>
+      </form></div></div>
     {% endif %}
   </div>
 </div>

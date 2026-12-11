@@ -126,7 +126,15 @@ class LocatieForm(OrgModelForm):
 class KistForm(OrgModelForm):
     class Meta:
         model = Kist
-        fields = ['naam', 'code', 'omschrijving', 'locatie', 'gewicht_kg', 'actief']
+        fields = ['naam', 'code', 'rfid_tag', 'omschrijving', 'locatie', 'gewicht_kg', 'actief']
+
+    def clean_rfid_tag(self):
+        tag = (self.cleaned_data.get('rfid_tag') or '').strip()
+        if tag and (Kist.objects.filter(organisatie=self.organisatie, rfid_tag__iexact=tag).exclude(
+                pk=self.instance.pk).exists()
+                or Toestel.objects.filter(organisatie=self.organisatie, rfid_tag__iexact=tag).exists()):
+            raise forms.ValidationError('Deze tag wordt al gebruikt door een andere kist of een toestel.')
+        return tag
 
     def clean_code(self):
         code = (self.cleaned_data.get('code') or '').strip()
@@ -148,7 +156,7 @@ class KistForm(OrgModelForm):
 class KistInhoudForm(forms.Form):
     artikel = forms.ModelChoiceField(queryset=Artikel.objects.none(), label='Artikel')
     aantal = forms.IntegerField(min_value=1, max_value=9999, initial=1, label='Aantal',
-                                help_text='Bij artikelen met serienummers worden zoveel vrije toestellen gekozen.')
+                                help_text='Hoeveel er in de kist zit. Serienummers worden pas bij het laden gescand.')
 
     def __init__(self, *args, organisatie=None, **kwargs):
         super().__init__(*args, **kwargs)

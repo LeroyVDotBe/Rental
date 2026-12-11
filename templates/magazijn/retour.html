@@ -40,6 +40,12 @@
     {% endif %}
   {% endfor %}
   </tbody></table></div></div>
+{% if kisten %}
+<div class="card mt-3"><div class="card-header"><i class="bi bi-archive"></i> Kisten</div><div class="card-body d-flex flex-wrap gap-3">
+  {% for k in kisten %}{% if k.terug_op %}<span class="small text-success"><i class="bi bi-check-lg"></i> {{ k.kist }} (terug)</span>
+  {% else %}<div class="form-check"><input class="form-check-input kist-terug" type="checkbox" name="kist_terug" value="{{ k.pk }}" id="kt{{ k.pk }}"><label class="form-check-label" for="kt{{ k.pk }}">{{ k.kist }} is terug</label></div>{% endif %}{% endfor %}
+</div></div>
+{% endif %}
 <div class="d-flex flex-wrap gap-2 mt-3">
   <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Retour verwerken</button>
   <button type="button" class="btn btn-dark" id="alles-ok">Alles OK terug</button>
@@ -64,6 +70,7 @@
   document.getElementById('camknop').addEventListener('click', () => SLScanner.start(inp, document.getElementById('camera-scanner'), verwerk));
   document.getElementById('alles-ok').addEventListener('click', () => {
     document.querySelectorAll('input[value="ok"]').forEach(i => i.checked = true);
+    document.querySelectorAll('.kist-terug').forEach(i => i.checked = true);
     document.querySelectorAll('input[name$="_retour"]').forEach(i => { const b = i.nextElementSibling; if (b && b.tagName === 'BUTTON') b.click(); });
   });
 })();

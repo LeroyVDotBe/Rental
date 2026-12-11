@@ -24,7 +24,6 @@
   .inhoud table { width: 100%; border-collapse: collapse; font-size: 5mm; }
   .inhoud td { padding: 1.8mm 1mm; border-bottom: .3mm solid #bbb; vertical-align: top; }
   .inhoud td.n { font-weight: 900; font-size: 7mm; width: 18mm; }
-  .inhoud .sn { font-size: 3.2mm; color: #444; font-family: monospace; }
   .rechts { width: {% if liggend %}78mm{% else %}66mm{% endif %}; display: flex; flex-direction: column; align-items: center; text-align: center; }
   .rechts svg { width: 100%; height: auto; border: .6mm solid #000; border-radius: 2mm; }
   .code { font-family: monospace; font-size: 6mm; font-weight: bold; margin-top: 2mm; letter-spacing: .5mm; }
@@ -41,9 +40,8 @@
 <div class="balk-scherm">
   <button onclick="window.print()">Afdrukken</button>
   <span>{{ bladen|length }} blad(en)</span>
-  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting=liggend{% if zonder_sn %}&amp;sn=0{% endif %}" class="{% if liggend %}actief{% endif %}">Liggend</a>
-  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting=staand{% if zonder_sn %}&amp;sn=0{% endif %}" class="{% if not liggend %}actief{% endif %}">Staand</a>
-  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting={% if liggend %}liggend{% else %}staand{% endif %}{% if not zonder_sn %}&amp;sn=0{% endif %}">{% if zonder_sn %}Met{% else %}Zonder{% endif %} serienummers</a>
+  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting=liggend" class="{% if liggend %}actief{% endif %}">Liggend</a>
+  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting=staand" class="{% if not liggend %}actief{% endif %}">Staand</a>
   <span style="opacity:.7">Tip: druk af in kleur en steek het blad in het venster van de flightcase.</span>
 </div>
 {% for b in bladen %}
@@ -58,7 +56,7 @@
       {% if b.kist.omschrijving %}<div class="omschr">{{ b.kist.omschrijving }}</div>{% endif %}
       <div class="inhoud"><table>
         {% for r in b.regels %}<tr><td class="n">{{ r.aantal }}×</td><td>{{ r.artikel.naam }}{% if r.artikel.merk or r.artikel.model %} <span style="color:#555">{{ r.artikel.merk }} {{ r.artikel.model }}</span>{% endif %}
-          {% if r.sn and not zonder_sn %}<div class="sn">S/N {{ r.sn|join:" · " }}</div>{% endif %}</td></tr>
+</td></tr>
         {% empty %}<tr><td>Deze kist is nog leeg.</td></tr>{% endfor %}
       </table></div>
     </div>

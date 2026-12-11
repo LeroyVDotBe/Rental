@@ -79,6 +79,14 @@
         </div>
         <div id="camera-scanner" class="mt-2 d-none"></div>
       </form>
+      <details class="mb-3">
+        <summary class="small text-muted mb-2">Meerdere codes tegelijk (RFID-lezer, lijst plakken)</summary>
+        <form method="post" action="{% url 'magazijn:scan_toevoegen' bon.pk %}">{% csrf_token %}
+          <textarea class="form-control form-control-sm font-monospace" name="codes" rows="4" placeholder="Eén code per regel, of gescheiden door komma's"></textarea>
+          <button class="btn btn-sm btn-dark mt-2"><i class="bi bi-broadcast"></i> Alles verwerken</button>
+          <div class="form-text">Elke code telt als één stuk. Een kist-tag zet de kist op de bon; toestellen en tags van kabels worden afzonderlijk geboekt, in welke kist ze ook zitten.</div>
+        </form>
+      </details>
       <details>
         <summary class="small text-muted mb-2">Of kies manueel een artikel (bv. extern ingehuurd materiaal)</summary>
         <form method="post" action="{% url 'magazijn:regel_toevoegen' bon.pk %}" class="row g-2 align-items-end">{% csrf_token %}
@@ -101,19 +109,28 @@
         {% for v in kist_voorstel %}
         <div class="form-check"><input class="form-check-input" type="checkbox" name="kist" value="{{ v.kist.pk }}" id="kv{{ v.kist.pk }}" checked>
           <label class="form-check-label" for="kv{{ v.kist.pk }}"><b>{{ v.kist }}</b> <span class="small text-muted">{{ v.inhoud }}</span>
-          {% if v.problemen %}<span class="small text-warning d-block"><i class="bi bi-exclamation-triangle"></i> onvolledig: {{ v.problemen|join:"; " }}</span>{% endif %}</label></div>
+          </label></div>
         {% endfor %}
         <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-plus-lg"></i> Aangevinkte kisten op de bon</button>
       </form>
       {% endif %}
       {% if kisten_op_bon %}
-      <ul class="list-group mb-3">{% for x in kisten_op_bon %}
-        <li class="list-group-item d-flex align-items-center gap-2"><i class="bi bi-archive"></i>
+      <ul class="list-group mb-2">{% for x in kisten_op_bon %}
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2"><i class="bi bi-archive"></i>
           <a href="{{ x.kist.get_absolute_url }}" class="fw-semibold">{{ x.kist }}</a>
-          <span class="small text-muted">{{ x.stuks|getal }} stuk(s)</span>
-          {% if bon.status == 'concept' %}<span class="badge {% if x.geladen == x.regels %}text-bg-success{% else %}text-bg-secondary{% endif %} ms-auto">{{ x.geladen }}/{{ x.regels }} geladen</span>
-            {% if schrijfrechten.uitleverbonnen %}<form method="post" action="{% url 'magazijn:kist_van_bon' bon.pk x.kist.pk %}">{% csrf_token %}<button class="btn btn-sm btn-dark" title="Kist van de bon halen"><i class="bi bi-x-lg"></i></button></form>{% endif %}{% endif %}
+          <span class="small text-muted">{{ x.kist.samenvatting }}</span>
+          {% if bon.status == 'concept' %}<span class="badge {% if x.geladen %}text-bg-success{% else %}text-bg-secondary{% endif %} ms-auto">{% if x.geladen %}geladen{% else %}nog niet geladen{% endif %}</span>
+            {% if schrijfrechten.uitleverbonnen %}<form method="post" action="{% url 'magazijn:kist_van_bon' bon.pk x.kist.pk %}">{% csrf_token %}<button class="btn btn-sm btn-dark" title="Kist van de bon halen"><i class="bi bi-x-lg"></i></button></form>{% endif %}
+          {% elif x.terug_op %}<span class="badge text-bg-success ms-auto">terug {{ x.terug_op|date:"d/m H:i" }}</span>
+          {% else %}<span class="badge text-bg-info ms-auto">buiten</span>{% endif %}
         </li>{% endfor %}</ul>
+      <div class="small text-muted mb-3">{{ kisten_op_bon|length }} kist{{ kisten_op_bon|length|pluralize:"en" }} op deze bon.</div>
+      {% if kist_verwachting %}
+      <div class="small mb-3"><div class="text-muted mb-1">Toestellen met serienummer: scan ze apart, in welke kist ze ook zitten.</div>
+        {% for x in kist_verwachting %}<div class="d-flex justify-content-between"><span>{{ x.artikel }}</span>
+          <span class="{% if x.gescand >= x.verwacht %}text-success{% else %}text-warning{% endif %} fw-semibold">{{ x.gescand }} / {{ x.verwacht }} gescand</span></div>{% endfor %}
+      </div>
+      {% endif %}
       {% endif %}
       {% if kisten_vrij and schrijfrechten.uitleverbonnen %}
       <form method="post" action="{% url 'magazijn:kisten_toevoegen' bon.pk %}" class="d-flex gap-2">{% csrf_token %}
