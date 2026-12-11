@@ -81,6 +81,17 @@ class Instellingen(models.Model):
         help_text="E-mailadressen, gescheiden door komma's. Leeg = de eigenaars en beheerders.")
     laatste_dagoverzicht = models.DateField(null=True, blank=True, editable=False)
 
+    # projectbestanden
+    bestanden_quotum_mb = models.PositiveIntegerField(
+        'Maximale opslag voor bestanden (MB)', default=2048,
+        help_text='Samen voor alle opdrachten. Zit je aan het maximum, dan kan je pas uploaden na het opkuisen '
+                  'van oude bestanden (Instellingen → Opslag). 0 = geen limiet.')
+    bestanden_bewaren_maanden = models.PositiveIntegerField(
+        'Bestanden automatisch verwijderen na ... maanden', default=0,
+        help_text='Bestanden van afgeronde en geannuleerde opdrachten worden zoveel maanden na het einde van de '
+                  'opdracht automatisch verwijderd. Lopende opdrachten blijven altijd ongemoeid. 0 = nooit.')
+    laatste_opkuis = models.DateField(null=True, blank=True, editable=False)
+
     # beveiliging
     tweestap_verplicht = models.BooleanField(
         'Tweestapsverificatie verplicht', default=False,

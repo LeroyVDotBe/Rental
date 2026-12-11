@@ -54,6 +54,62 @@
   </div>
 </div></div>
 
+{% elif tab == 'opslag' %}
+<div style="max-width:980px">
+<div class="card mb-3"><div class="card-body">
+  <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+    <div class="fw-semibold"><i class="bi bi-paperclip"></i> Projectbestanden van {{ org }}</div>
+    <div class="small text-muted">{{ n_bestanden }} bestand{{ n_bestanden|pluralize:"en" }} · {{ opslag.gebruikt|filesizeformat }}{% if opslag.quotum %} van {{ opslag.quotum|filesizeformat }}{% else %} (geen limiet){% endif %}</div>
+  </div>
+  {% if opslag.quotum %}
+  <div class="progress mt-2" style="height:10px"><div class="progress-bar {% if opslag.vol %}bg-danger{% elif opslag.bijna_vol %}bg-warning{% else %}bg-success{% endif %}" style="width:{{ opslag.pct }}%"></div></div>
+  {% if opslag.vol %}<div class="small text-danger mt-1">De opslag zit vol: uploaden lukt pas weer na het opkuisen.</div>{% elif opslag.bijna_vol %}<div class="small text-warning mt-1">Bijna vol.</div>{% endif %}
+  {% endif %}
+  <div class="small text-muted mt-2">Het maximum en de automatische bewaartermijn stel je in bij <a href="?tab=werking">Werking → Bestanden</a>.
+    {% if inst.bestanden_bewaren_maanden %}Bestanden van afgesloten opdrachten worden nu automatisch verwijderd na {{ inst.bestanden_bewaren_maanden }} maanden.{% else %}Automatisch opkuisen staat uit.{% endif %}</div>
+</div></div>
+
+<div class="card mb-3"><div class="card-header d-flex flex-wrap align-items-center gap-2"><span><i class="bi bi-trash3"></i> Oude bestanden opkuisen</span>
+  <form method="get" class="ms-auto d-flex align-items-center gap-1 small"><input type="hidden" name="tab" value="opslag">
+    Afgeronde/geannuleerde opdrachten, langer dan
+    <input type="number" name="maanden" value="{{ maanden }}" min="0" class="form-control form-control-sm" style="width:70px">
+    maanden voorbij <button class="btn btn-sm btn-dark">Tonen</button></form></div>
+  {% if oud_per_opdracht %}
+  <form method="post" action="{% url 'instellingen:opslag_opkuisen' %}" data-bevestig="De bestanden van de geselecteerde opdrachten definitief verwijderen?">{% csrf_token %}
+    <input type="hidden" name="maanden" value="{{ maanden }}">
+    <div class="table-responsive"><table class="table table-hover mb-0 small">
+      <thead><tr><th style="width:30px"><input type="checkbox" class="form-check-input" checked onclick="this.closest('table').querySelectorAll('[name=opdrachten]').forEach(c => c.checked = this.checked)"></th>
+        <th>Opdracht</th><th>Einde</th><th class="text-end">Bestanden</th><th class="text-end">Grootte</th></tr></thead>
+      <tbody>{% for r in oud_per_opdracht %}
+        <tr><td><input type="checkbox" class="form-check-input" name="opdrachten" value="{{ r.opdracht }}" checked></td>
+          <td><a href="{% url 'planning:opdracht_detail' r.opdracht %}#bestanden">{{ r.opdracht__nummer }} {{ r.opdracht__titel }}</a>{% if r.opdracht__status == 'geannuleerd' %} <span class="badge text-bg-secondary">geannuleerd</span>{% endif %}</td>
+          <td>{{ r.opdracht__afbraak_einde|date:"d/m/Y" }}</td><td class="text-end">{{ r.n }}</td><td class="text-end">{{ r.grootte|filesizeformat }}</td></tr>
+      {% endfor %}</tbody>
+      <tfoot><tr><td colspan="4" class="text-end text-muted">Samen</td><td class="text-end fw-semibold">{{ oud_totaal|filesizeformat }}</td></tr></tfoot>
+    </table></div>
+    <div class="card-body border-top" style="border-color:var(--sl-border)!important"><button class="btn btn-danger btn-sm"><i class="bi bi-trash3"></i> Bestanden van geselecteerde opdrachten verwijderen</button>
+      <span class="small text-muted ms-2">De opdrachten zelf blijven bestaan.</span></div>
+  </form>
+  {% else %}<div class="card-body small text-muted">Geen bestanden van opdrachten die langer dan {{ maanden }} maanden afgesloten zijn.</div>{% endif %}
+</div>
+
+<div class="card"><div class="card-header"><i class="bi bi-sort-down"></i> Grootste bestanden</div>
+  {% if grootste %}
+  <form method="post" action="{% url 'instellingen:opslag_opkuisen' %}" data-bevestig="De geselecteerde bestanden definitief verwijderen?">{% csrf_token %}
+    <div class="table-responsive"><table class="table table-hover mb-0 small">
+      <thead><tr><th style="width:30px"></th><th>Bestand</th><th>Opdracht</th><th class="text-end">Grootte</th></tr></thead>
+      <tbody>{% for b in grootste %}
+        <tr><td><input type="checkbox" class="form-check-input" name="bestanden" value="{{ b.pk }}"></td>
+          <td><a href="{% url 'planning:bestand_open' b.pk %}" target="_blank" rel="noopener">{{ b.naam }}</a> <span class="text-muted">{{ b.get_soort_display }}</span></td>
+          <td><a href="{% url 'planning:opdracht_detail' b.opdracht_id %}#bestanden">{{ b.opdracht.nummer }}</a> {% status_badge b.opdracht %}</td>
+          <td class="text-end">{{ b.grootte|filesizeformat }}</td></tr>
+      {% endfor %}</tbody></table></div>
+    <div class="card-body border-top" style="border-color:var(--sl-border)!important"><button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash3"></i> Geselecteerde verwijderen</button></div>
+  </form>
+  {% else %}<div class="card-body small text-muted">Nog geen bestanden.</div>{% endif %}
+</div>
+</div>
+
 {% elif tab == 'systeem' %}
 <div class="row g-3">
   <div class="col-xl-6">

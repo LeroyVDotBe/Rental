@@ -1,0 +1,52 @@
+{% load sl %}
+<div class="card mb-3" id="financieel"><div class="card-header d-flex align-items-center"><span><i class="bi bi-graph-up-arrow"></i> Vraagprijs &amp; kosten</span>
+  <span class="ms-auto small text-muted">excl. btw</span></div>
+  <div class="card-body">
+    <dl class="dl-grid small mb-0" style="grid-template-columns: 1fr auto">
+      <dt class="fw-semibold">Vraagprijs</dt>
+      <dd class="text-end fw-semibold">{% if fin.vraagprijs is not None %}{{ fin.vraagprijs|euro }}{% else %}<span class="text-muted fw-normal">nog niet bekend</span>{% endif %}
+        <div class="text-muted fw-normal">{% if fin.bron == 'offerte' %}uit offerte <a href="{{ fin.offerte.get_absolute_url }}">{{ fin.offerte.nummer }}</a>{% elif fin.bron == 'manueel' %}manueel ingevuld{% endif %}
+          {% if kost_form %}· <a href="#" data-bs-toggle="collapse" data-bs-target="#vraagprijs-form">{% if fin.vraagprijs is None %}invullen{% else %}aanpassen{% endif %}</a>{% endif %}</div></dd>
+    </dl>
+    {% if kost_form %}
+    <form method="post" action="{% url 'planning:vraagprijs' o.pk %}" class="collapse mt-2" id="vraagprijs-form">{% csrf_token %}
+      <div class="input-group input-group-sm"><span class="input-group-text">€</span>
+        <input name="vraagprijs" class="form-control text-end" inputmode="decimal" value="{{ o.vraagprijs|default_if_none:'' }}" placeholder="{% if fin.offerte %}leeg = offerte{% else %}bv. 2500{% endif %}">
+        <button class="btn btn-primary">Bewaren</button></div>
+      <div class="form-text">{% if fin.offerte %}Leeg laten om het totaal van offerte {{ fin.offerte.nummer }} te gebruiken.{% else %}Bv. een afgesproken forfait zonder offerte.{% endif %}</div>
+    </form>
+    {% endif %}
+
+    <div class="small text-muted text-uppercase mt-3 mb-1" style="letter-spacing:.05em">Kosten</div>
+    <dl class="dl-grid small mb-0" style="grid-template-columns: 1fr auto">
+      <dt>Externe inhuur</dt><dd class="text-end">{{ fin.inhuur|euro }}
+        {% if fin.inhuur_zonder_kost %}<div class="text-warning"><i class="bi bi-exclamation-triangle"></i> {{ fin.inhuur_zonder_kost }} zonder bedrag</div>{% endif %}</dd>
+      <dt>Personeel</dt><dd class="text-end">{{ fin.crew|euro }}
+        {% if fin.open_posities %}<div class="text-muted">incl. {{ fin.open_posities }} open positie{{ fin.open_posities|pluralize:"s" }} aan kostprijs functie</div>{% endif %}</dd>
+      {% if fin.verbruik %}<dt>Verbruiksmateriaal</dt><dd class="text-end">{{ fin.verbruik|euro }}<div class="text-muted">aan aankoopprijs</div></dd>{% endif %}
+      {% for k in fin.extra %}<dt class="fw-normal">{{ k.omschrijving }}
+          {% if kost_form %}<form method="post" action="{% url 'planning:extra_kost_verwijder' k.pk %}" class="d-inline" data-bevestig="Kost '{{ k.omschrijving }}' verwijderen?">{% csrf_token %}<button class="btn btn-link btn-sm p-0 text-muted" title="Verwijderen"><i class="bi bi-x-lg"></i></button></form>{% endif %}</dt>
+        <dd class="text-end">{{ k.bedrag|euro }}</dd>{% endfor %}
+      <dt class="border-top pt-1 fw-semibold" style="border-color:var(--sl-border)!important">Totaal kosten</dt><dd class="text-end border-top pt-1 fw-semibold" style="border-color:var(--sl-border)!important">{{ fin.kosten|euro }}</dd>
+    </dl>
+    {% if kost_form %}
+    <form method="post" action="{% url 'planning:extra_kost_nieuw' o.pk %}" class="d-flex gap-1 mt-2">{% csrf_token %}
+      <input name="omschrijving" class="form-control form-control-sm" maxlength="150" required placeholder="Extra kost (hotel, transport, parking…)">
+      <input name="bedrag" type="number" step="0.01" min="0" class="form-control form-control-sm text-end" style="max-width:100px" required placeholder="€">
+      <button class="btn btn-sm btn-dark" title="Kost toevoegen"><i class="bi bi-plus-lg"></i></button></form>
+    {% endif %}
+
+    {% if fin.marge is not None %}
+    <div class="d-flex justify-content-between align-items-baseline mt-3 p-2 rounded" style="background:var(--sl-surface-2)">
+      <span class="fw-semibold">Marge</span>
+      <span class="fs-5 fw-semibold {% if fin.marge < 0 %}text-danger{% elif fin.marge_pct is not None and fin.marge_pct < 20 %}text-warning{% else %}text-groen{% endif %}">{{ fin.marge|euro }}{% if fin.marge_pct is not None %} <span class="small">({{ fin.marge_pct }}%)</span>{% endif %}</span>
+    </div>
+    <div class="small text-muted mt-1">Wat overblijft voor het eigen materiaal en de winst.</div>
+    {% endif %}
+    {% if fin.prijslijst %}
+    <div class="small mt-2"><i class="bi bi-tags"></i> Volgens de prijslijst: <strong>{{ fin.prijslijst|euro }}</strong>
+      {% if fin.tov_prijslijst_pct is not None %}<span class="{% if fin.tov_prijslijst_pct < -10 %}text-warning{% else %}text-muted{% endif %}">· vraagprijs {% if fin.tov_prijslijst_pct >= 0 %}{{ fin.tov_prijslijst_pct }}% hoger{% else %}{{ fin.tov_prijslijst_abs }}% lager{% endif %}</span>{% endif %}
+      <div class="text-muted">Materiaal aan huurprijs × {{ fin.dagen }} dag{{ fin.dagen|pluralize:"en" }}, crew aan dagprijs klant, plus extra kosten.</div></div>
+    {% endif %}
+  </div>
+</div>

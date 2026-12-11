@@ -23,8 +23,9 @@
       {% with veld=form.event_start %}{% include 'core/_veld.html' %}{% endwith %}
       {% with veld=form.event_einde %}{% include 'core/_veld.html' %}{% endwith %}
       {% with veld=form.octopus_nummer %}{% include 'core/_veld.html' %}{% endwith %}
-      <div class="col-md-6"><label class="form-label">Verhuurdagen invullen</label>
-        <div class="input-group"><input type="number" class="form-control" id="alle-dagen" min="0" step="0.5" value="1"><button type="button" class="btn btn-dark" id="zet-dagen">Op alle regels</button></div></div>
+      <div class="col-md-6"><label class="form-label" for="alle-dagen">Verhuurdagen</label>
+        <div class="input-group"><input type="number" class="form-control" id="alle-dagen" min="0" step="0.5" value="1"><button type="button" class="btn btn-dark" id="zet-dagen">Op alle regels</button></div>
+        <div class="form-text" id="dagen-uitleg">Wordt berekend uit de periode zodra die ingevuld is.</div></div>
     </div></div></div></div>
   </div>
 
@@ -147,20 +148,46 @@
     SLZoek.focus(b.dataset.nieuw === 'materiaal' || b.dataset.nieuw === 'verbruik' ? veld(rij, 'artikel') : b.dataset.nieuw === 'personeel' ? veld(rij, 'functie') : veld(rij, 'omschrijving'));
   }));
 
-  document.getElementById('zet-dagen').addEventListener('click', () => {
-    const d = document.getElementById('alle-dagen').value;
+  const alleDagen = document.getElementById('alle-dagen');
+  const zetDagen = (d, enkelGelijkAan) => {
     tbody.querySelectorAll('tr.regel').forEach(rij => {
-      const s = veld(rij, 'soort').value;
-      if (s === 'materiaal' || s === 'personeel') veld(rij, 'dagen').value = d;
+      const s = veld(rij, 'soort').value, v = veld(rij, 'dagen');
+      if (s !== 'materiaal' && s !== 'personeel') return;
+      // regels die iemand met de hand aanpaste, blijven staan
+      if (enkelGelijkAan !== undefined && num(v.value) !== num(enkelGelijkAan)) return;
+      v.value = d;
     });
     bereken();
-  });
+  };
+  document.getElementById('zet-dagen').addEventListener('click', () => zetDagen(alleDagen.value));
+
+  // aantal verhuurdagen = kalenderdagen van het evenement (of anders van ophaling tot terugbrengen), net als bij opdrachten
+  function periodeDagen() {
+    const w = id => document.getElementById(id).value;
+    const start = w('id_event_start') || w('id_opbouw_start');
+    const einde = w('id_event_einde') || w('id_afbraak_einde');
+    if (!start || !einde) return null;
+    const d = (Date.parse(einde.slice(0, 10)) - Date.parse(start.slice(0, 10))) / 86400000 + 1;
+    return isNaN(d) ? null : Math.max(d, 1);
+  }
+  const uitleg = document.getElementById('dagen-uitleg');
+  function periodeGewijzigd(eersteKeer) {
+    const d = periodeDagen();
+    if (d === null) return;
+    const oud = alleDagen.value;
+    alleDagen.value = d;
+    uitleg.textContent = `${d} dag${d === 1 ? '' : 'en'} volgens de periode. Nieuwe regels krijgen dit aantal.`;
+    if (!eersteKeer && num(oud) !== d) zetDagen(d, oud);
+  }
+  ['id_opbouw_start', 'id_afbraak_einde', 'id_event_start', 'id_event_einde'].forEach(id =>
+    document.getElementById(id).addEventListener('change', () => periodeGewijzigd(false)));
 
   document.addEventListener('sl:klant', e => {
     standaardBtw = e.detail.btw.toFixed(1);
   });
   document.getElementById('id_korting_pct').addEventListener('input', bereken);
   tbody.querySelectorAll('tr.regel').forEach(koppel);
+  periodeGewijzigd(true);
   bereken();
 })();
 </script>

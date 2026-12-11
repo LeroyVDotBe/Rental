@@ -52,6 +52,9 @@
       {% if o.interne_notities and not freelancer %}<div class="small mt-2 text-muted"><i class="bi bi-lock"></i> {{ o.interne_notities|linebreaksbr }}</div>{% endif %}
     </div></div>
 
+    {% if fin %}{% include 'planning/_financieel.html' %}{% endif %}
+    {% include 'planning/_bestanden.html' %}
+
     <div class="card mb-3" id="bonnen"><div class="card-header d-flex"><span><i class="bi bi-clipboard-check"></i> Uitleverbonnen</span>
       {% if kan_bonnen %}<a href="{% url 'magazijn:bon_nieuw' o.pk %}" class="ms-auto small"><i class="bi bi-plus-lg"></i> Nieuw</a>{% endif %}</div>
       <ul class="list-group list-group-flush">

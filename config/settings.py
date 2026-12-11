@@ -143,6 +143,11 @@ STORAGES = {
 }
 # Uploads (logo's) laat Django zelf serveren; volstaat voor deze kleine hoeveelheid bestanden.
 SERVEER_MEDIA = _env_bool('DJANGO_SERVEER_MEDIA', '1')
+# Projectbestanden (showfiles, parkeerkaarten, ...) staan in DATA_DIR/bestanden en gaan enkel via een view
+# met rechtencontrole naar buiten. Let op: een Cloudflare-tunnel laat (gratis) maximaal 100 MB per upload toe.
+MAX_BESTAND_MB = int(os.environ.get('DJANGO_MAX_BESTAND_MB', '100'))
+# Oude projectbestanden dagelijks opkuisen volgens de bewaartermijn per organisatie (0 = enkel via `manage.py opkuisen`).
+OPKUIS_AUTOMATISCH = _env_bool('DJANGO_OPKUIS_AUTOMATISCH', '1')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

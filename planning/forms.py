@@ -1,6 +1,7 @@
 import json
 
 from django import forms
+from django.conf import settings
 from django.utils import timezone
 
 from accounts.models import Gebruiker
@@ -12,7 +13,7 @@ from klanten.models import Contactpersoon
 from personeel.models import Functie, Medewerker
 
 from .beschikbaarheid import beschikbaar
-from .models import CrewToewijzing, Opdracht, Reservering
+from .models import Bestand, CrewToewijzing, ExtraKost, Opdracht, Reservering
 
 
 def beperk_contactpersonen(form, organisatie, klant_id=None):
@@ -198,3 +199,24 @@ class SjabloonCrewForm(forms.Form):
         self.fields['functie'].queryset = Functie.objects.filter(organisatie=organisatie)
         self.fields['functie'].widget.attrs['class'] = 'form-select'
         self.fields['aantal'].widget.attrs['class'] = 'form-control'
+
+
+class BestandForm(forms.ModelForm):
+    class Meta:
+        model = Bestand
+        fields = ['bestand', 'soort', 'omschrijving', 'voor_crew']
+        widgets = {'omschrijving': forms.TextInput(attrs={'placeholder': 'Bv. Parkeerkaart laadkade'})}
+
+    def clean_bestand(self):
+        f = self.cleaned_data['bestand']
+        maximum = settings.MAX_BESTAND_MB * 1024 * 1024
+        if f and f.size > maximum:
+            raise forms.ValidationError(f'Het bestand is te groot (maximum {settings.MAX_BESTAND_MB} MB).')
+        return f
+
+
+class ExtraKostForm(forms.ModelForm):
+    class Meta:
+        model = ExtraKost
+        fields = ['omschrijving', 'bedrag']
+        widgets = {'omschrijving': forms.TextInput(attrs={'placeholder': 'Bv. hotel crew, transport, parking'})}

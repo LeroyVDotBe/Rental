@@ -8,6 +8,7 @@ venv/
 db.sqlite3
 db.sqlite3-*
 media/
+/bestanden/
 staticfiles/
 secret_key
 

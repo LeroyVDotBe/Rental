@@ -1,0 +1,47 @@
+{% load sl %}
+<div class="card mb-3" id="bestanden"><div class="card-header d-flex align-items-center"><span><i class="bi bi-paperclip"></i> Bestanden</span>
+  {% if bestanden %}<span class="ms-auto small text-muted">{{ bestanden|length }}</span>{% endif %}</div>
+  <ul class="list-group list-group-flush small">
+  {% regroup bestanden by get_soort_display as per_soort %}
+  {% for groep in per_soort %}
+    <li class="list-group-item text-muted py-1" style="background:var(--sl-surface-2)">{{ groep.grouper }}</li>
+    {% for b in groep.list %}
+    <li class="list-group-item d-flex align-items-center gap-2">
+      <i class="bi bi-{{ b.icoon }} fs-5 text-muted"></i>
+      <div class="flex-fill text-truncate"><a href="{% url 'planning:bestand_open' b.pk %}" target="_blank" rel="noopener">{{ b.omschrijving|default:b.naam }}</a>
+        <div class="text-muted text-truncate">{% if b.omschrijving %}{{ b.naam }} · {% endif %}{{ b.grootte|filesizeformat }}{% if not freelancer %} · {{ b.geupload_op|date:"d/m/Y" }}{% if b.geupload_door %} · {{ b.geupload_door }}{% endif %}{% if not b.voor_crew %} · <i class="bi bi-lock" title="Niet zichtbaar voor freelancers"></i> intern{% endif %}{% endif %}</div></div>
+      <a href="{% url 'planning:bestand_open' b.pk %}?download=1" class="btn btn-sm btn-dark" title="Downloaden"><i class="bi bi-download"></i></a>
+      {% if bestand_form %}
+      <button type="button" class="btn btn-sm btn-dark" data-bs-toggle="collapse" data-bs-target="#bestand-{{ b.pk }}" title="Wijzigen"><i class="bi bi-pencil"></i></button>
+      <form method="post" action="{% url 'planning:bestand_verwijder' b.pk %}" data-bevestig="{{ b.naam }} verwijderen?">{% csrf_token %}<button class="btn btn-sm btn-dark" title="Verwijderen"><i class="bi bi-x-lg"></i></button></form>
+      {% endif %}
+    </li>
+    {% if bestand_form %}
+    <li class="list-group-item collapse" id="bestand-{{ b.pk }}">
+      <form method="post" action="{% url 'planning:bestand_wijzig' b.pk %}" class="row g-2 align-items-center">{% csrf_token %}
+        <div class="col-sm-5"><select name="soort" class="form-select form-select-sm">{% for k, v in bestand_form.fields.soort.choices %}<option value="{{ k }}" {% if k == b.soort %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="col-sm-7"><input name="omschrijving" class="form-control form-control-sm" maxlength="150" value="{{ b.omschrijving }}" placeholder="Omschrijving"></div>
+        <div class="col"><div class="form-check"><input type="checkbox" class="form-check-input" name="voor_crew" id="vc-{{ b.pk }}" {% if b.voor_crew %}checked{% endif %}><label class="form-check-label" for="vc-{{ b.pk }}">Zichtbaar voor crew</label></div></div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary">Bewaren</button></div>
+      </form></li>
+    {% endif %}
+    {% endfor %}
+  {% empty %}
+    <li class="list-group-item text-muted">Nog geen bestanden.{% if bestand_form %} Voeg bv. een infodocument, parkeerkaart of showfile toe.{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% if bestand_form %}
+  <div class="card-body border-top" style="border-color:var(--sl-border)!important">
+    <form method="post" action="{% url 'planning:bestand_nieuw' o.pk %}" enctype="multipart/form-data" class="row g-2">{% csrf_token %}
+      <div class="col-12"><input type="file" name="bestand" class="form-control form-control-sm" multiple required></div>
+      <div class="col-sm-6"><select name="soort" class="form-select form-select-sm">{% for k, v in bestand_form.fields.soort.choices %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6"><input name="omschrijving" class="form-control form-control-sm" maxlength="150" placeholder="Omschrijving (optioneel)"></div>
+      <div class="col"><div class="form-check small"><input type="checkbox" class="form-check-input" name="voor_crew" id="id_voor_crew" checked><label class="form-check-label" for="id_voor_crew">Zichtbaar voor crew</label></div></div>
+      <div class="col-auto"><button class="btn btn-sm btn-primary"><i class="bi bi-upload"></i> Uploaden</button></div>
+      <div class="col-12 form-text mt-0">Maximaal {{ max_bestand_mb }} MB per bestand. Je kan er meerdere tegelijk kiezen.
+        {% if opslag.quotum %}Opslag: {{ opslag.gebruikt|filesizeformat }} van {{ opslag.quotum|filesizeformat }} gebruikt.{% endif %}</div>
+      {% if opslag.vol or opslag.bijna_vol %}<div class="col-12 small {% if opslag.vol %}text-danger{% else %}text-warning{% endif %}"><i class="bi bi-exclamation-triangle"></i> De opslag zit {% if opslag.vol %}vol{% else %}bijna vol{% endif %}.{% if rechten.instellingen %} <a href="{% url 'instellingen:pagina' %}?tab=opslag">Oude bestanden opkuisen</a>{% endif %}</div>{% endif %}
+    </form>
+  </div>
+  {% endif %}
+</div>

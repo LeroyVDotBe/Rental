@@ -30,6 +30,7 @@ TABS = [
     ('werking', 'sliders', 'Werking'),
     ('lijsten', 'list-ul', 'Keuzelijsten'),
     ('export', 'download', 'Export'),
+    ('opslag', 'hdd', 'Opslag'),
     ('systeem', 'cpu', 'Systeem'),
 ]
 
@@ -82,10 +83,56 @@ def pagina(request):
             ('opdrachten', 'Opdrachten', 'briefcase', Opdracht.objects.filter(organisatie=org).count()),
             ('medewerkers', 'Medewerkers', 'people', Medewerker.objects.filter(organisatie=org).count()),
         ]
+    elif tab == 'opslag':
+        ctx.update(_opslag_context(request, inst))
     elif tab == 'systeem':
         ctx.update(_systeeminfo())
         ctx['organisaties'] = Organisatie.objects.all()
     return render(request, 'instellingen/pagina.html', ctx)
+
+
+def _maanden(waarde, standaard):
+    try:
+        return max(int(waarde), 0)
+    except (TypeError, ValueError):
+        return standaard
+
+
+def _opslag_context(request, inst):
+    from planning import opslag
+    from planning.models import Bestand
+    org = request.organisatie
+    maanden = _maanden(request.GET.get('maanden'), inst.bestanden_bewaren_maanden or 12)
+    oud = opslag.oude_bestanden(org, maanden)
+    return {
+        'opslag': opslag.stand(org),
+        'n_bestanden': Bestand.objects.filter(opdracht__organisatie=org).count(),
+        'maanden': maanden,
+        'oud_per_opdracht': list(opslag.per_opdracht(oud)),
+        'oud_totaal': sum(b.grootte for b in oud.only('grootte')),
+        'grootste': Bestand.objects.filter(opdracht__organisatie=org).select_related('opdracht')
+        .order_by('-grootte')[:15],
+    }
+
+
+@module_vereist('instellingen')
+@require_POST
+def opslag_opkuisen(request):
+    from planning import opslag
+    from planning.models import Bestand
+    org = request.organisatie
+    if request.POST.get('bestanden'):
+        qs = Bestand.objects.filter(opdracht__organisatie=org, pk__in=request.POST.getlist('bestanden'))
+    else:
+        # enkel opdrachten die nog altijd aan de voorwaarden voldoen (afgesloten en lang genoeg voorbij)
+        maanden = _maanden(request.POST.get('maanden'), 12)
+        qs = opslag.oude_bestanden(org, maanden).filter(opdracht__in=request.POST.getlist('opdrachten'))
+    n, totaal = opslag.verwijder(qs)
+    if n:
+        messages.success(request, f'{n} bestand(en) verwijderd, {round(totaal / opslag.MB)} MB vrijgemaakt.')
+    else:
+        messages.info(request, 'Niets geselecteerd om te verwijderen.')
+    return redirect(request.POST.get('terug') or _url('opslag'))
 
 
 def _systeeminfo():

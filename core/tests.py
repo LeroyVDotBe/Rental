@@ -2,7 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -546,7 +546,8 @@ class InstellingenTest(Basis):
         data = {'app_naam': 'S&L Manager', 'accentkleur': '#ff8800', 'opbouw_uur': '07:30', 'afbraak_uur': '22:00',
                 'dubbele_boekingen': 'blokkeren', 'offerte_geldigheid_dagen': 14, 'keuring_vervallen': 'waarschuwen',
                 'bon_voorwaarden': 'Eigen tekst', 'bon_groeperen_vanaf': 30, 'keuring_waarschuwing_dagen': 45, 'overboeking_horizon_dagen': 90,
-                'crew_bevestiging_dagen': 5, 'vertrek_dagen': 3, 'uitlever_dagen': 21}
+                'crew_bevestiging_dagen': 5, 'vertrek_dagen': 3, 'uitlever_dagen': 21,
+                'bestanden_quotum_mb': 2048, 'bestanden_bewaren_maanden': 0}
         self.client.post('/instellingen/?tab=werking', data)
         from instellingen.models import Instellingen
         inst = Instellingen.objects.get(organisatie=self.sl)
@@ -1423,3 +1424,153 @@ class AgendaTest(Basis):
         self.assertIn(f'UID:opdracht-{o.pk}@', inhoud)
         self.assertContains(self.client.get('/planning/'), lid.agenda_token)
         self.assertEqual(self.client.get('/agenda/onbestaande-sleutel-123456789.ics').status_code, 404)
+
+
+class FinancieelTest(Basis):
+    def test_overzicht_en_rechten(self):
+        from planning.financieel import overzicht
+        from planning.models import CrewToewijzing, ExtraKost
+        o = Opdracht.objects.get(titel='Brouwerijfeesten 2026')
+        o.reserveringen.all().delete()
+        o.toewijzingen.all().delete()
+        a = Artikel.objects.filter(organisatie=self.sl, soort='serie').first() or \
+            Artikel.objects.filter(organisatie=self.sl).exclude(soort='verbruik').first()
+        a.huurprijs_dag = Decimal('10')
+        a.save()
+        Reservering.objects.create(opdracht=o, artikel=a, aantal=3, aantal_extern=1, inhuur_kost=Decimal('40'))
+        CrewToewijzing.objects.create(opdracht=o, start=o.opbouw_start, einde=o.opbouw_start + timedelta(hours=8),
+                                      dagprijs=Decimal('200'))
+        ExtraKost.objects.create(opdracht=o, omschrijving='Hotel', bedrag=Decimal('90'))
+        o.vraagprijs = Decimal('1000')
+        o.save()
+        f = overzicht(o)
+        self.assertEqual(f['kosten'], Decimal('330'))
+        self.assertEqual(f['marge'], Decimal('670'))
+        self.assertEqual(f['marge_pct'], 67)
+        self.assertEqual(f['prijslijst'], Decimal('10') * 3 * o.dagen + Decimal('90'))
+        self.assertEqual(f['open_posities'], 1)
+
+        self.login('eigenaar', self.sl)
+        r = self.client.get(reverse('planning:opdracht_detail', args=[o.pk]))
+        self.assertContains(r, 'Vraagprijs &amp; kosten')
+        self.client.post(reverse('planning:vraagprijs', args=[o.pk]), {'vraagprijs': '1.250,50'})
+        o.refresh_from_db()
+        self.assertEqual(o.vraagprijs, Decimal('1250.50'))
+        # freelancer ziet geen bedragen en kan ze niet aanpassen
+        self.login('freelancer', self.sl)
+        r = self.client.get(reverse('planning:opdracht_detail', args=[o.pk]))
+        if r.status_code == 200:
+            self.assertNotContains(r, 'Vraagprijs &amp; kosten')
+        self.assertIn(self.client.post(reverse('planning:extra_kost_nieuw', args=[o.pk]),
+                                       {'omschrijving': 'x', 'bedrag': '1'}).status_code, (403, 404))
+
+
+class BestandTest(Basis):
+    def setUp(self):
+        import tempfile
+        from django.test import override_settings
+        self.tmp = tempfile.TemporaryDirectory()
+        self.instelling = override_settings(DATA_DIR=__import__('pathlib').Path(self.tmp.name))
+        self.instelling.enable()
+
+    def tearDown(self):
+        self.instelling.disable()
+        self.tmp.cleanup()
+
+    def test_uploaden_openen_en_crewzicht(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from planning.models import Bestand
+        from personeel.models import Medewerker
+        fien = Medewerker.objects.get(organisatie=self.sl, gebruiker__username='freelancer')
+        o = Opdracht.objects.filter(organisatie=self.sl, toewijzingen__medewerker=fien).first()
+        self.login('eigenaar', self.sl)
+        self.client.post(reverse('planning:bestand_nieuw', args=[o.pk]), {
+            'bestand': SimpleUploadedFile('parkeerkaart.pdf', b'%PDF-1.4 test', 'application/pdf'),
+            'soort': 'parkeerkaart', 'omschrijving': 'Laadkade', 'voor_crew': 'on'})
+        self.client.post(reverse('planning:bestand_nieuw', args=[o.pk]), {
+            'bestand': SimpleUploadedFile('show.esf3d', b'geheim', 'application/octet-stream'),
+            'soort': 'show_licht'})
+        kaart = Bestand.objects.get(naam='parkeerkaart.pdf')
+        show = Bestand.objects.get(naam='show.esf3d')
+        self.assertTrue(kaart.voor_crew)
+        self.assertFalse(show.voor_crew)
+        r = self.client.get(reverse('planning:bestand_open', args=[kaart.pk]))
+        self.assertEqual(r['Content-Type'], 'application/pdf')
+        self.assertEqual(b''.join(r.streaming_content), b'%PDF-1.4 test')
+        r = self.client.get(reverse('planning:bestand_open', args=[show.pk]))
+        self.assertIn('attachment', r['Content-Disposition'])
+        r.close()
+        # buiten MEDIA_ROOT, dus niet publiek bereikbaar
+        self.assertNotIn('media', kaart.bestand.path)
+
+        self.login('freelancer', self.sl)
+        r = self.client.get(reverse('planning:bestand_open', args=[kaart.pk]))
+        self.assertEqual(r.status_code, 200)
+        r.close()
+        self.assertEqual(self.client.get(reverse('planning:bestand_open', args=[show.pk])).status_code, 404)
+        detail = self.client.get(reverse('planning:opdracht_detail', args=[o.pk]))
+        self.assertContains(detail, 'Laadkade')
+        self.assertNotContains(detail, 'show.esf3d')
+
+        # andere organisatie kan er niet aan
+        self.login('eigenaar', self.af)
+        self.assertEqual(self.client.get(reverse('planning:bestand_open', args=[kaart.pk])).status_code, 404)
+
+        self.login('eigenaar', self.sl)
+        pad = kaart.bestand.path
+        self.client.post(reverse('planning:bestand_verwijder', args=[kaart.pk]))
+        self.assertFalse(Bestand.objects.filter(pk=kaart.pk).exists())
+        self.assertFalse(__import__('os').path.exists(pad))
+
+
+@override_settings(OPKUIS_AUTOMATISCH=False)
+class OpslagTest(BestandTest):
+    def _upload(self, o, naam, inhoud):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.client.post(reverse('planning:bestand_nieuw', args=[o.pk]), {
+            'bestand': SimpleUploadedFile(naam, inhoud), 'soort': 'info', 'voor_crew': 'on'})
+
+    def test_uploaden_openen_en_crewzicht(self):
+        pass  # al getest in BestandTest
+
+    def test_quotum_en_opkuisen(self):
+        import os
+        from instellingen.models import Instellingen
+        from planning.models import Bestand
+        from planning.opslag import automatisch_opkuisen
+        self.login('eigenaar', self.sl)
+        inst = Instellingen.voor(self.sl)
+        inst.bestanden_quotum_mb = 1
+        inst.save()
+        actief = Opdracht.objects.filter(organisatie=self.sl).first()
+        self._upload(actief, 'groot.bin', b'x' * 900_000)
+        self._upload(actief, 'te_veel.bin', b'x' * 200_000)
+        self.assertTrue(Bestand.objects.filter(naam='groot.bin').exists())
+        self.assertFalse(Bestand.objects.filter(naam='te_veel.bin').exists())
+
+        oud = Opdracht.objects.filter(organisatie=self.sl).exclude(pk=actief.pk).first()
+        oud.status = 'afgerond'
+        oud.opbouw_start = timezone.now() - timedelta(days=500)
+        oud.afbraak_einde = timezone.now() - timedelta(days=499)
+        oud.save()
+        inst.bestanden_quotum_mb = 0
+        inst.save()
+        self._upload(oud, 'oud.pdf', b'oud')
+        r = self.client.get('/instellingen/?tab=opslag&maanden=12')
+        self.assertContains(r, oud.nummer)
+        self.assertNotContains(r, f'value="{actief.pk}" checked')
+
+        # automatisch: lopende opdrachten blijven ongemoeid
+        inst.bestanden_bewaren_maanden = 12
+        inst.save()
+        pad = Bestand.objects.get(naam='oud.pdf').bestand.path
+        self.assertEqual(automatisch_opkuisen(self.sl)[0], 1)
+        self.assertFalse(os.path.exists(pad))
+        self.assertTrue(Bestand.objects.filter(naam='groot.bin').exists())
+
+        # manueel via de opslagpagina, maar een actieve opdracht kan zo niet leeggemaakt worden
+        self.client.post(reverse('instellingen:opslag_opkuisen'), {'maanden': '0', 'opdrachten': [actief.pk]})
+        self.assertTrue(Bestand.objects.filter(naam='groot.bin').exists())
+        b = Bestand.objects.get(naam='groot.bin')
+        self.client.post(reverse('instellingen:opslag_opkuisen'), {'bestanden': [b.pk]})
+        self.assertFalse(Bestand.objects.filter(pk=b.pk).exists())

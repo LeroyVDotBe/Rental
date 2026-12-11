@@ -1,7 +1,13 @@
+import os
+import secrets
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.storage import FileSystemStorage
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
 
@@ -48,6 +54,9 @@ class Opdracht(OrganisatieModel):
     interne_notities = models.TextField(blank=True)
     facturatie = models.CharField(max_length=16, choices=Facturatie.choices, default=Facturatie.TE_FACTUREREN)
     octopus_factuurnummer = models.CharField('Factuurnummer Octopus', max_length=40, blank=True)
+    vraagprijs = models.DecimalField(
+        'Vraagprijs (excl. btw)', max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text='Leeg = het totaal van de gekoppelde offerte.')
 
     class Meta:
         ordering = ['-opbouw_start']
@@ -251,3 +260,107 @@ class SjabloonCrew(models.Model):
     class Meta:
         ordering = ['functie__naam']
         constraints = [models.UniqueConstraint(fields=['sjabloon', 'functie'], name='sjabloon_functie_eenmaal')]
+
+
+class ExtraKost(models.Model):
+    """Kosten die niet uit materiaal of crew volgen: transport, hotel, catering, parking, ..."""
+
+    opdracht = models.ForeignKey(Opdracht, on_delete=models.CASCADE, related_name='extra_kosten')
+    omschrijving = models.CharField(max_length=150)
+    bedrag = models.DecimalField('Bedrag (excl. btw)', max_digits=10, decimal_places=2)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'extra kost'
+        verbose_name_plural = 'extra kosten'
+
+    def __str__(self):
+        return self.omschrijving
+
+
+class PriveOpslag(FileSystemStorage):
+    """Projectbestanden staan buiten MEDIA_ROOT: ze zijn enkel via een view met rechtencontrole op te halen.
+
+    De map wordt pas bij gebruik uit de instellingen gelezen (niet bij het laden van het model)."""
+
+    @property
+    def base_location(self):
+        return settings.DATA_DIR / 'bestanden'
+
+    @property
+    def location(self):
+        return os.path.abspath(self.base_location)
+
+    @property
+    def base_url(self):
+        return None
+
+
+def prive_opslag():
+    return PriveOpslag()
+
+
+def bestand_pad(instance, filename):
+    naam = os.path.basename(filename)[-120:] or 'bestand'
+    return f'org{instance.opdracht.organisatie_id}/opdracht{instance.opdracht_id}/{secrets.token_hex(8)}_{naam}'
+
+
+class Bestand(models.Model):
+    class Soort(models.TextChoices):
+        INFO = 'info', 'Infodocument'
+        DRAAIBOEK = 'draaiboek', 'Draaiboek / timing'
+        PLAN = 'plan', 'Plan / tekening'
+        RIDER = 'rider', 'Rider'
+        PARKEERKAART = 'parkeerkaart', 'Parkeerkaart / toegang'
+        SHOW_LICHT = 'show_licht', 'Showfile licht'
+        SHOW_GELUID = 'show_geluid', 'Showfile geluid'
+        SHOW_VIDEO = 'show_video', 'Showfile video'
+        CONTRACT = 'contract', 'Contract'
+        FOTO = 'foto', 'Foto'
+        OVERIGE = 'overige', 'Overige'
+
+    opdracht = models.ForeignKey(Opdracht, on_delete=models.CASCADE, related_name='bestanden')
+    soort = models.CharField(max_length=14, choices=Soort.choices, default=Soort.INFO)
+    omschrijving = models.CharField(max_length=150, blank=True)
+    bestand = models.FileField(upload_to=bestand_pad, storage=prive_opslag, max_length=255)
+    naam = models.CharField('Bestandsnaam', max_length=150, editable=False)
+    grootte = models.PositiveBigIntegerField(default=0, editable=False)
+    voor_crew = models.BooleanField('Zichtbaar voor crew', default=True,
+                                    help_text='Ook freelancers die op deze opdracht staan, kunnen het openen.')
+    geupload_door = models.ForeignKey('accounts.Gebruiker', null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name='+')
+    geupload_op = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['soort', '-geupload_op']
+        verbose_name = 'bestand'
+        verbose_name_plural = 'bestanden'
+
+    def __str__(self):
+        return self.omschrijving or self.naam
+
+    @property
+    def extensie(self):
+        return os.path.splitext(self.naam)[1].lower().lstrip('.')
+
+    @property
+    def icoon(self):
+        e = self.extensie
+        if e == 'pdf':
+            return 'file-earmark-pdf'
+        if e in ('png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'):
+            return 'file-earmark-image'
+        if e in ('doc', 'docx', 'odt', 'txt', 'rtf'):
+            return 'file-earmark-text'
+        if e in ('xls', 'xlsx', 'ods', 'csv'):
+            return 'file-earmark-spreadsheet'
+        if e in ('zip', 'rar', '7z', 'gz'):
+            return 'file-earmark-zip'
+        return 'file-earmark'
+
+
+@receiver(post_delete, sender=Bestand)
+def _bestand_van_schijf(sender, instance, **kwargs):
+    # ook bij het verwijderen van een hele opdracht (cascade) verdwijnt het bestand van de schijf
+    if instance.bestand:
+        instance.bestand.delete(save=False)

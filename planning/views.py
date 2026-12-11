@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -18,11 +19,13 @@ from core.utils import veilige_volgende, volgend_nummer
 from instellingen.models import Instellingen
 from inventaris.models import Artikel
 
+from . import financieel, opslag
 from .beschikbaarheid import beschikbaar, controleer_opdracht
-from .forms import (CrewForm, InhuurForm, OpdrachtForm, ReserveringForm, SjabloonCrewForm, SjabloonForm,
-                    SjabloonMateriaalForm)
+from .forms import (BestandForm, CrewForm, ExtraKostForm, InhuurForm, OpdrachtForm, ReserveringForm,
+                    SjabloonCrewForm, SjabloonForm, SjabloonMateriaalForm)
 from .models import (ACTIEVE_STATUSSEN, CrewToewijzing, Opdracht, Reservering, Sjabloon, SjabloonCrew,
                      SjabloonMateriaal)
+from .project import bestanden_voor
 
 STATUS_KLEUR = {'optie': '#d4a017', 'bevestigd': '#2fbf71', 'lopend': '#2b9fd6',
                 'afgerond': '#6c757d', 'geannuleerd': '#a33'}
@@ -161,7 +164,14 @@ def opdracht_detail(request, pk):
         'toon_kost': mag(request.rol, 'prijzen'),
         'sjablonen': Sjabloon.objects.filter(organisatie=request.organisatie, actief=True)
         if mag(request.rol, 'planning', True) else [],
+        'bestanden': bestanden_voor(request, o),
+        'bestand_form': BestandForm() if mag(request.rol, 'planning', True) else None,
+        'max_bestand_mb': settings.MAX_BESTAND_MB,
+        'opslag': opslag.stand(request.organisatie) if mag(request.rol, 'planning', True) else None,
     }
+    if not freelancer and mag(request.rol, 'prijzen'):
+        ctx['fin'] = financieel.overzicht(o)
+        ctx['kost_form'] = ExtraKostForm() if ctx['kan_schrijven'] else None
     return render(request, 'planning/detail.html', ctx)
 
 

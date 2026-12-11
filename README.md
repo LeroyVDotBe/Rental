@@ -49,8 +49,9 @@ Wat de container doet bij elke start (`docker/entrypoint.sh`):
 2. voert de databasemigraties uit, dus een nieuwe versie deployen is gewoon opnieuw builden;
 3. maakt bij een lege database de organisaties en de superadmin aan (`python manage.py opstart`).
 
-Alle gegevens (SQLite-database, geüploade logo's, geheime sleutel) staan in het volume **`rental-data`** (`/data`).
-Verwijder dat volume niet. Maak back-ups via *Instellingen → Systeem → Back-up downloaden*, of kopieer het volume.
+Alle gegevens (SQLite-database, geüploade logo's, projectbestanden, geheime sleutel) staan in het volume
+**`rental-data`** (`/data`). Verwijder dat volume niet. *Instellingen → Systeem → Back-up downloaden* bevat enkel
+de database; kopieer het volume om ook de projectbestanden (`/data/bestanden`) mee te nemen.
 Healthcheck: `/gezond/`.
 
 Lokaal zonder Docker verandert er niets: zonder omgevingsvariabelen draait de app in ontwikkelmodus met `db.sqlite3`
@@ -121,6 +122,30 @@ in de projectmap.
   (iPhone, Outlook, Google Agenda). Op de *Kalender* maakt een planner een link met alle opdrachten.
   Voor crew zonder account maakt een beheerder de link op de fiche van de medewerker. De link bevat een
   geheime sleutel: een nieuwe link maken of intrekken maakt de oude ongeldig.
+
+## Projecten: kosten, bestanden en verhuurdagen
+
+- **Vraagprijs & kosten** (op de opdracht, enkel met het recht *Prijzen*): de vraagprijs komt uit de
+  gekoppelde offerte of vul je zelf in. Daartegenover staan de kosten: externe inhuur (bedrag bij de
+  reservering), personeel (dagprijs × dagen, open posities aan de kostprijs van de functie),
+  verbruiksmateriaal aan aankoopprijs en extra kosten zoals hotel of transport. De marge is wat
+  overblijft voor het eigen materiaal en de winst. Ter vergelijking staat erbij wat de opdracht volgens
+  de prijslijst zou kosten.
+- **Bestanden** per opdracht met een soort (infodocument, parkeerkaart, showfile licht/geluid/video,
+  rider, plan, ...). Standaard zichtbaar voor de crew die op de opdracht staat; vink dat uit voor
+  interne documenten. Bestanden staan buiten de publieke map en gaan enkel na een rechtencontrole naar
+  buiten. Maximaal 100 MB per bestand (`DJANGO_MAX_BESTAND_MB`; een gratis Cloudflare-tunnel laat niet
+  meer toe).
+- **Opslag in de hand houden**: per organisatie een maximum voor alle bestanden samen (standaard 2 GB,
+  *Instellingen → Werking → Bestanden*). Bij *Instellingen → Opslag* zie je het verbruik, de bestanden
+  van opdrachten die al lang afgesloten zijn (per opdracht, in één klik weg) en de grootste bestanden.
+  Stel je een bewaartermijn in (bv. 12 maanden), dan worden bestanden van afgeronde en geannuleerde
+  opdrachten daarna dagelijks automatisch verwijderd; lopende opdrachten blijven altijd ongemoeid. De
+  opdrachten zelf blijven bestaan. Op een vast uur opkuisen kan ook: `DJANGO_OPKUIS_AUTOMATISCH=0` en
+  `python manage.py opkuisen` via cron.
+- **Verhuurdagen op een offerte** volgen de periode: vul je de data in, dan krijgen de materiaal- en
+  personeelsregels meteen het juiste aantal dagen (kalenderdagen van het evenement, of anders van
+  ophaling tot terugbrengen). Regels die je met de hand aanpaste, blijven staan.
 
 ## Beveiliging
 

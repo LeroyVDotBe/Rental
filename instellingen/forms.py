@@ -13,6 +13,7 @@ GROEPEN = [
      ['keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen', 'vertrek_dagen',
       'uitlever_dagen']),
     ('E-mailmeldingen', 'envelope', ['mail_crew', 'mail_offerte_klant', 'mail_dagoverzicht', 'dagoverzicht_aan']),
+    ('Bestanden', 'paperclip', ['bestanden_quotum_mb', 'bestanden_bewaren_maanden']),
     ('Beveiliging', 'shield-lock', ['tweestap_verplicht']),
 ]
 
