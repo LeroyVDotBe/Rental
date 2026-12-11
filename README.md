@@ -41,7 +41,8 @@ Vul bij de stack minstens deze variabelen in (alle opties staan in `.env.example
 | `DJANGO_ALLOWED_HOSTS` | Je domeinnaam, bv. `rental.voorbeeld.be` (standaard `*`). |
 
 Achter een reverse proxy met HTTPS zet je daarbij `DJANGO_CSRF_TRUSTED_ORIGINS=https://rental.voorbeeld.be`,
-`DJANGO_ACHTER_PROXY=1` en `DJANGO_HTTPS=1`.
+`DJANGO_ACHTER_PROXY=1` en `DJANGO_HTTPS=1`. Achter een Cloudflare Tunnel zet je ook
+`DJANGO_IP_HEADER=HTTP_CF_CONNECTING_IP`, zodat het echte IP-adres van bezoekers gebruikt wordt.
 
 Wat de container doet bij elke start (`docker/entrypoint.sh`):
 1. maakt een geheime sleutel aan op het volume (als `DJANGO_SECRET_KEY` leeg is);
@@ -83,6 +84,19 @@ in de projectmap.
 - Toegang geven gebeurt met een **uitnodigingslink** (eenmalig, standaard 7 dagen geldig). Wie al een
   account heeft (bv. bij een andere organisatie), meldt aan en aanvaardt; anders maakt hij een account.
   Met `EMAIL_HOST` e.a. ingesteld wordt de link ook gemaild.
+
+## Beveiliging
+
+- **Tweestapsverificatie (2FA/MFA)** met een authenticator-app (TOTP), in te stellen via
+  *Profiel → Beveiliging*. Je krijgt er 10 eenmalige herstelcodes bij voor als je je telefoon kwijt bent.
+  Een organisatie kan 2FA verplichten (*Instellingen → Werking → Beveiliging*); wie het dan nog niet heeft,
+  moet het eerst instellen. Een superadmin kan de 2FA van een account wissen bij *Alle accounts*.
+- **Aangemelde toestellen**: bij *Beveiliging* zie je waar je aangemeld bent en meld je één toestel,
+  alle andere of alles af. Een beheerder kan een lid op alle toestellen afmelden (*Gebruikers & rollen*).
+  Wachtwoord wijzigen of 2FA inschakelen meldt alle andere toestellen af.
+- **Raadpogingen**: na 10 foute wachtwoorden voor een gebruikersnaam (of 50 vanaf één IP-adres) binnen
+  15 minuten wordt aanmelden een kwartier geblokkeerd. Ook foute 2FA-codes worden geteld.
+- De Django-admin (`/django-admin/`) gebruikt dezelfde aanmelding, dus ook met 2FA.
 
 ## Belangrijke werking
 

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block titel %}Tweestapsverificatie instellen{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'beveiliging' %}">Beveiliging</a></div><h1>Tweestapsverificatie instellen</h1></div>
+</div>
+{% if verplicht_door %}<div class="alert alert-warning" style="max-width:820px"><i class="bi bi-shield-lock"></i> {{ verplicht_door|join:", " }} vraagt tweestapsverificatie. Na het instellen kan je meteen verder werken.</div>{% endif %}
+<div class="card" style="max-width:820px"><div class="card-body">
+  <div class="row g-4 align-items-center">
+    <div class="col-md-auto text-center">
+      <div class="qr-wit">{{ qr|safe }}</div>
+    </div>
+    <div class="col-md">
+      <ol class="mb-3 ps-3">
+        <li>Installeer een authenticator-app op je telefoon, bv. <b>Google Authenticator</b>, <b>Microsoft Authenticator</b>, <b>Authy</b> of je wachtwoordbeheerder.</li>
+        <li>Scan de QR-code met de app. Lukt scannen niet? Voeg dan handmatig een account toe met deze sleutel:
+          <div class="font-monospace bg-body-tertiary rounded px-2 py-1 my-2 user-select-all" style="letter-spacing:.05em">{{ geheim }}</div></li>
+        <li>Geef de code van 6 cijfers in die de app toont.</li>
+      </ol>
+      <form method="post" class="d-flex gap-2 align-items-start flex-wrap" autocomplete="off">{% csrf_token %}
+        <div style="max-width:200px">{{ form.code }}
+          {% for e in form.code.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div>
+        <button class="btn btn-primary btn-lg">Inschakelen</button>
+      </form>
+    </div>
+  </div>
+</div></div>
+{% endblock %}

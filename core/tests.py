@@ -129,7 +129,8 @@ class ScheidingTest(Basis):
         org = Organisatie.objects.create(naam='Test BV')
         self.assertEqual(org.lidmaatschappen.count(), 0)
         from inventaris.models import Categorie
-        self.assertEqual(Categorie.objects.filter(organisatie=org).count(), 6)
+        self.assertEqual(Categorie.objects.filter(organisatie=org).count(), 7)
+        self.assertTrue(Categorie.objects.filter(organisatie=org, naam='Video').exists())
 
 
 class BeschikbaarheidTest(Basis):
@@ -882,3 +883,155 @@ class UitnodigingTest(Basis):
     def test_freelancer_kan_niet_uitnodigen(self):
         self.login('freelancer', self.sl)
         self.assertEqual(self.client.get('/gebruikers/uitnodigen/').status_code, 403)
+
+
+class BeveiligingTest(Basis):
+    WW = 'Een-lang-testwachtwoord-1'
+
+    def setUp(self):
+        self.g = Gebruiker.objects.get(username='beheerder')
+        self.g.set_password(self.WW)
+        self.g.save()
+
+    def aanmelden(self, ww=None, client=None):
+        return (client or self.client).post('/inloggen/', {'username': 'beheerder', 'password': ww or self.WW})
+
+    def zet_tweestap_aan(self):
+        from accounts import beveiliging
+        from accounts.models import TweeStap
+        geheim = beveiliging.nieuw_geheim()
+        TweeStap.objects.create(gebruiker=self.g, geheim=geheim)
+        return geheim, beveiliging.nieuwe_herstelcodes(self.g)
+
+    def test_totp_rfc6238(self):
+        from accounts import beveiliging
+        # testvector uit RFC 6238 (SHA1, sleutel "12345678901234567890"), laatste 6 cijfers
+        geheim = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+        self.assertEqual(beveiliging._code(geheim, 59 // 30), '287082')
+        self.assertEqual(beveiliging._code(geheim, 1111111109 // 30), '081804')
+        stap = beveiliging.controleer_code(geheim, '287 082', nu=59)
+        self.assertEqual(stap, 1)
+        self.assertIsNone(beveiliging.controleer_code(geheim, '287082', na_stap=1, nu=59))  # al gebruikt
+        self.assertIsNone(beveiliging.controleer_code(geheim, '287082', nu=59 + 120))  # te oud
+
+    def test_instellen_en_aanmelden_met_code(self):
+        from accounts import beveiliging
+        self.client.force_login(self.g)
+        r = self.client.get('/profiel/beveiliging/tweestap/')
+        self.assertContains(r, '<svg')
+        geheim = self.client.session['tweestap_nieuw']
+        self.client.post('/profiel/beveiliging/tweestap/', {'code': '000000' if beveiliging._code(
+            geheim, beveiliging.huidige_stap()) != '000000' else '111111'})
+        self.assertFalse(Gebruiker.objects.get(pk=self.g.pk).heeft_tweestap)
+        r = self.client.post('/profiel/beveiliging/tweestap/',
+                             {'code': beveiliging._code(geheim, beveiliging.huidige_stap())}, follow=True)
+        self.assertTrue(Gebruiker.objects.get(pk=self.g.pk).heeft_tweestap)
+        self.assertEqual(len(r.context['nieuwe_codes']), 10)
+        self.client.logout()
+
+        # wachtwoord alleen meldt niet aan
+        r = self.aanmelden()
+        self.assertRedirects(r, '/inloggen/verificatie/', fetch_redirect_response=False)
+        self.assertEqual(self.client.get('/').status_code, 302)
+        # dezelfde code als bij het instellen werkt niet opnieuw (replay)
+        self.client.post('/inloggen/verificatie/', {'code': beveiliging._code(geheim, beveiliging.huidige_stap())})
+        self.assertNotIn('_auth_user_id', self.client.session)
+        # volgende code wel
+        r = self.client.post('/inloggen/verificatie/',
+                             {'code': beveiliging._code(geheim, beveiliging.huidige_stap() + 1)})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.client.session['_auth_user_id'], str(self.g.pk))
+
+    def test_herstelcode_werkt_eenmalig(self):
+        _, codes = self.zet_tweestap_aan()
+        self.aanmelden()
+        self.client.post('/inloggen/verificatie/', {'code': codes[0].lower()})
+        self.assertIn('_auth_user_id', self.client.session)
+        self.client.logout()
+        self.aanmelden()
+        self.client.post('/inloggen/verificatie/', {'code': codes[0]})
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_te_veel_foute_codes(self):
+        self.zet_tweestap_aan()
+        self.aanmelden()
+        for _ in range(5):
+            r = self.client.post('/inloggen/verificatie/', {'code': '12345-67890'})
+        self.assertRedirects(r, '/inloggen/', fetch_redirect_response=False)
+        self.assertNotIn('tweestap_wacht', self.client.session)
+
+    def test_wachtwoord_raden_wordt_geblokkeerd(self):
+        for _ in range(10):
+            self.aanmelden('fout')
+        r = self.aanmelden()  # zelfs het juiste wachtwoord werkt even niet meer
+        self.assertContains(r, 'Te veel mislukte pogingen')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_django_admin_via_gewone_aanmelding(self):
+        r = self.client.get('/django-admin/login/?next=/django-admin/')
+        self.assertTrue(r['Location'].startswith('/inloggen/'))
+
+    def test_sessies_bekijken_en_intrekken(self):
+        from django.test import Client
+
+        from accounts.models import Sessie
+        andere = Client(HTTP_USER_AGENT='Mozilla/5.0 (iPhone) Safari/604.1')
+        self.aanmelden(client=andere)
+        self.aanmelden()
+        self.assertEqual(Sessie.objects.filter(gebruiker=self.g).count(), 2)
+        r = self.client.get('/profiel/beveiliging/')
+        self.assertContains(r, 'dit toestel')
+        self.assertContains(r, 'Safari op iPhone')
+        self.client.post('/profiel/beveiliging/sessies/afmelden/')
+        self.assertEqual(andere.get('/').status_code, 302)  # afgemeld
+        self.assertEqual(self.client.get('/profiel/beveiliging/').status_code, 200)  # hier niet
+        self.client.post('/profiel/beveiliging/sessies/afmelden/', {'ook_hier': '1'})
+        self.assertEqual(self.client.get('/').status_code, 302)
+
+    def test_beheerder_meldt_lid_overal_af(self):
+        from django.test import Client
+
+        from accounts.models import Lidmaatschap
+        fl = Client()
+        fl.force_login(Gebruiker.objects.get(username='freelancer'))
+        self.login('eigenaar', self.sl)
+        lid = Lidmaatschap.objects.get(gebruiker__username='freelancer', organisatie=self.sl)
+        self.client.post(f'/gebruikers/{lid.pk}/afmelden/')
+        self.assertEqual(fl.get('/').status_code, 302)
+        # een freelancer kan dat niet bij anderen
+        self.login('freelancer', self.sl)
+        lid = Lidmaatschap.objects.get(gebruiker__username='beheerder', organisatie=self.sl)
+        self.assertEqual(self.client.post(f'/gebruikers/{lid.pk}/afmelden/').status_code, 403)
+
+    def test_organisatie_verplicht_tweestap(self):
+        from instellingen.models import Instellingen
+        inst = Instellingen.voor(self.sl)
+        inst.tweestap_verplicht = True
+        inst.save()
+        self.login('beheerder', self.sl)
+        r = self.client.get('/planning/')
+        self.assertRedirects(r, '/profiel/beveiliging/tweestap/', fetch_redirect_response=False)
+        self.zet_tweestap_aan()
+        self.assertEqual(self.client.get('/planning/').status_code, 200)
+        # uitschakelen mag niet zolang de organisatie het vraagt
+        self.client.post('/profiel/beveiliging/tweestap/uit/', {'uit-wachtwoord': self.WW, 'uit-code': 'x'})
+        self.assertTrue(Gebruiker.objects.get(pk=self.g.pk).heeft_tweestap)
+
+    def test_uitschakelen_vraagt_wachtwoord_en_code(self):
+        _, codes = self.zet_tweestap_aan()
+        self.client.force_login(self.g)
+        self.client.post('/profiel/beveiliging/tweestap/uit/', {'uit-wachtwoord': 'fout', 'uit-code': codes[0]})
+        self.assertTrue(Gebruiker.objects.get(pk=self.g.pk).heeft_tweestap)
+        self.client.post('/profiel/beveiliging/tweestap/uit/', {'uit-wachtwoord': self.WW, 'uit-code': codes[1]})
+        self.assertFalse(Gebruiker.objects.get(pk=self.g.pk).heeft_tweestap)
+
+    def test_wachtwoord_wijzigen_meldt_andere_toestellen_af(self):
+        from django.test import Client
+        andere = Client()
+        self.aanmelden(client=andere)
+        self.aanmelden()
+        self.client.post('/profiel/', {'wachtwoord': '1', 'w-old_password': self.WW,
+                                       'w-new_password1': 'Nog-een-ander-wachtwoord-9',
+                                       'w-new_password2': 'Nog-een-ander-wachtwoord-9'})
+        self.assertEqual(andere.get('/').status_code, 302)
+        self.assertEqual(self.client.get('/profiel/').status_code, 200)

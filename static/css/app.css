@@ -223,3 +223,8 @@ details > summary { cursor: pointer; }
 .ts-dropdown .no-results { color: var(--sl-muted); }
 .ts-wrapper.form-select-sm .ts-control { min-height: calc(1.5em + .5rem + 2px); padding-top: .2rem; padding-bottom: .2rem; }
 .ts-wrapper .clear-button { color: var(--sl-muted); }
+
+/* QR-code voor tweestapsverificatie: altijd zwart op wit, ook in het donkere thema */
+.qr-wit { background: #fff; padding: 8px; border-radius: 10px; display: inline-block; }
+.qr-wit svg { width: 200px; height: 200px; display: block; }
+.herstelcodes { columns: 2; font-size: 1.05rem; letter-spacing: .06em; }

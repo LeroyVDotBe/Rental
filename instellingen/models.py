@@ -62,6 +62,12 @@ class Instellingen(models.Model):
     uitlever_dagen = models.PositiveIntegerField('Magazijn: "nog uit te leveren" standaard ... dagen vooruit',
                                                  default=14)
 
+    # beveiliging
+    tweestap_verplicht = models.BooleanField(
+        'Tweestapsverificatie verplicht', default=False,
+        help_text='Iedereen met toegang tot deze organisatie moet bij het aanmelden ook een code uit een '
+                  'authenticator-app ingeven. Wie dat nog niet ingesteld heeft, moet dat eerst doen.')
+
     gewijzigd = models.DateTimeField(auto_now=True)
 
     class Meta:

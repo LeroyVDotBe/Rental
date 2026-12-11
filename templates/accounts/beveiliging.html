@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block titel %}Beveiliging{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'profiel' %}">Mijn profiel</a></div><h1>Beveiliging</h1></div>
+</div>
+
+{% if nieuwe_codes %}
+<div class="alert alert-warning" style="max-width:1100px">
+  <h2 class="h6"><i class="bi bi-key"></i> Jouw herstelcodes: bewaar ze nu, ze worden maar één keer getoond</h2>
+  <p class="small mb-2">Ben je je telefoon kwijt, dan meld je aan met een van deze codes in plaats van de code uit de app. Elke code werkt één keer. Bewaar ze bv. in je wachtwoordbeheerder of print ze af.</p>
+  <div class="herstelcodes font-monospace bg-body rounded p-3 mb-2" id="herstelcodes">{% for c in nieuwe_codes %}<div>{{ c }}</div>{% endfor %}</div>
+  <button type="button" class="btn btn-sm btn-dark" onclick="navigator.clipboard.writeText(document.getElementById('herstelcodes').innerText).then(()=>{this.innerHTML='<i class=\'bi bi-check2\'></i> Gekopieerd'})"><i class="bi bi-clipboard"></i> Kopiëren</button>
+  <button type="button" class="btn btn-sm btn-dark" onclick="window.print()"><i class="bi bi-printer"></i> Afdrukken</button>
+</div>
+{% endif %}
+
+<div class="row g-3" style="max-width:1100px">
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header"><i class="bi bi-shield-lock"></i> Tweestapsverificatie</div>
+    <div class="card-body">
+    {% if user.heeft_tweestap %}
+      <p><span class="badge text-bg-success"><i class="bi bi-check2"></i> Aan</span> sinds {{ user.tweestap.aangemaakt|date:"d/m/Y" }}</p>
+      <p class="small text-muted">Bij het aanmelden vragen we naast je wachtwoord ook de code uit je authenticator-app.</p>
+      <p class="small">Herstelcodes over: <b class="{% if herstel_over < 3 %}text-warning{% endif %}">{{ herstel_over }}</b> van 10</p>
+
+      <details class="mb-2"><summary class="small">Nieuwe herstelcodes maken</summary>
+        <form method="post" action="{% url 'herstelcodes_nieuw' %}" class="mt-2">{% csrf_token %}
+          <label class="form-label small" for="{{ codes_form.wachtwoord.id_for_label }}">{{ codes_form.wachtwoord.label }}</label>
+          {{ codes_form.wachtwoord }}
+          <button class="btn btn-sm btn-dark mt-2">Nieuwe codes maken</button>
+        </form>
+      </details>
+      {% if verplicht_door %}
+        <p class="small text-muted mb-0"><i class="bi bi-info-circle"></i> Uitschakelen kan niet: {{ verplicht_door|join:", " }} vraagt tweestapsverificatie.</p>
+      {% else %}
+      <details><summary class="small text-danger">Uitschakelen</summary>
+        <form method="post" action="{% url 'tweestap_uit' %}" class="mt-2" autocomplete="off">{% csrf_token %}
+          <label class="form-label small" for="{{ uit_form.wachtwoord.id_for_label }}">{{ uit_form.wachtwoord.label }}</label>
+          {{ uit_form.wachtwoord }}
+          <label class="form-label small mt-2" for="{{ uit_form.code.id_for_label }}">{{ uit_form.code.label }}</label>
+          {{ uit_form.code }}
+          <button class="btn btn-sm btn-dark text-danger mt-2">Tweestapsverificatie uitschakelen</button>
+        </form>
+      </details>
+      {% endif %}
+    {% else %}
+      <p><span class="badge text-bg-secondary">Uit</span></p>
+      <p class="small text-muted">Met tweestapsverificatie (MFA) heb je naast je wachtwoord ook je telefoon nodig om aan te melden. Een gestolen wachtwoord alleen is dan niet genoeg.</p>
+      <a href="{% url 'tweestap_instellen' %}" class="btn btn-primary"><i class="bi bi-shield-plus"></i> Instellen</a>
+    {% endif %}
+    </div>
+  </div></div>
+
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header d-flex align-items-center"><i class="bi bi-laptop me-1"></i> Aangemelde toestellen</div>
+    <ul class="list-group list-group-flush">
+    {% for s in sessies %}
+      <li class="list-group-item d-flex align-items-center gap-3">
+        <i class="bi {% if s.mobiel %}bi-phone{% else %}bi-laptop{% endif %} fs-4 text-muted"></i>
+        <div class="flex-grow-1">
+          <div class="fw-semibold">{{ s.apparaat }}{% if s.huidige %} <span class="badge text-bg-success fw-normal">dit toestel</span>{% endif %}</div>
+          <div class="small text-muted">{{ s.ip|default:"onbekend IP" }} · aangemeld {{ s.aangemaakt|date:"d/m/Y H:i" }} · laatst actief {{ s.laatst_gezien|timesince }} geleden</div>
+        </div>
+        {% if not s.huidige %}
+        <form method="post" action="{% url 'sessie_intrekken' s.pk %}">{% csrf_token %}
+          <button class="btn btn-sm btn-dark" title="Dit toestel afmelden"><i class="bi bi-box-arrow-right"></i> Afmelden</button></form>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="list-group-item small text-muted">Geen toestellen gevonden.</li>
+    {% endfor %}
+    </ul>
+    <div class="card-body d-flex gap-2 flex-wrap border-top">
+      <form method="post" action="{% url 'sessies_intrekken' %}" onsubmit="return confirm('Alle andere toestellen afmelden?')">{% csrf_token %}
+        <button class="btn btn-dark"><i class="bi bi-door-closed"></i> Overal anders afmelden</button></form>
+      <form method="post" action="{% url 'sessies_intrekken' %}" onsubmit="return confirm('Overal afmelden, ook op dit toestel?')">{% csrf_token %}
+        <input type="hidden" name="ook_hier" value="1">
+        <button class="btn btn-dark text-danger"><i class="bi bi-power"></i> Overal afmelden, ook hier</button></form>
+    </div>
+    <div class="card-body pt-0 small text-muted">Iets dat je niet herkent? Meld het af en wijzig je wachtwoord. Een nieuw wachtwoord meldt alle andere toestellen automatisch af.</div>
+  </div></div>
+</div>
+{% endblock %}

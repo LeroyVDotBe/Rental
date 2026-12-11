@@ -1,9 +1,11 @@
 import logging
+import time
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import login, update_session_auth_hash
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied
@@ -13,22 +15,93 @@ from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from core.mixins import module_vereist
 
-from .forms import (AanmeldForm, LidmaatschapForm, LoginForm, NieuweGebruikerForm, OrganisatieForm, ProfielForm,
-                    RolForm, UitnodigingForm, WachtwoordForm)
-from .models import Gebruiker, Lidmaatschap, Organisatie, Rol, Uitnodiging
+from . import beveiliging
+from .forms import (AanmeldForm, CodeForm, LidmaatschapForm, LoginForm, NieuweGebruikerForm, OrganisatieForm,
+                    ProfielForm, RolForm, UitnodigingForm, WachtwoordBevestigForm, WachtwoordForm)
+from .models import Gebruiker, Lidmaatschap, Organisatie, Rol, Sessie, Uitnodiging
 from .rollen import MODULES, SCHRIJVEN, mag
 
 logger = logging.getLogger(__name__)
+
+
+TWEESTAP_GELDIG_SECONDEN = 300
+TWEESTAP_MAX_FOUTEN = 5
 
 
 class Inloggen(LoginView):
     template_name = 'accounts/login.html'
     authentication_form = LoginForm
     redirect_authenticated_user = True
+
+    def form_valid(self, form):
+        user = form.get_user()
+        if user.heeft_tweestap:
+            # wachtwoord klopt; nog niet aanmelden tot ook de code uit de app klopt
+            self.request.session['tweestap_wacht'] = {
+                'uid': user.pk, 'backend': user.backend, 'volgende': self.get_redirect_url(),
+                'tijd': time.time(), 'fouten': 0,
+            }
+            return redirect('login_tweestap')
+        return super().form_valid(form)
+
+
+def admin_login(request, extra_context=None):
+    """De Django-admin meldt aan via de gewone aanmelding, zodat tweestapsverificatie niet omzeild wordt."""
+    volgende = request.GET.get('next') or reverse('admin:index')
+    if request.user.is_authenticated:
+        if not url_has_allowed_host_and_scheme(volgende, {request.get_host()}, request.is_secure()):
+            volgende = reverse('admin:index')
+        if request.user.is_staff:
+            return redirect(volgende)
+        raise PermissionDenied
+    return redirect(f"{reverse('login')}?{urlencode({'next': volgende})}")
+
+
+def inloggen_tweestap(request):
+    """Tweede stap van het aanmelden: de code uit de authenticator-app of een herstelcode."""
+    wacht = request.session.get('tweestap_wacht')
+    gebruiker = None
+    if wacht and time.time() - wacht['tijd'] <= TWEESTAP_GELDIG_SECONDEN:
+        gebruiker = Gebruiker.objects.filter(pk=wacht['uid'], is_active=True).first()
+    if gebruiker is None or not gebruiker.heeft_tweestap:
+        request.session.pop('tweestap_wacht', None)
+        if wacht:
+            messages.warning(request, 'Je aanmelding is verlopen. Meld opnieuw aan.')
+        return redirect('login')
+    form = CodeForm(request.POST or None)
+    fout = None
+    if request.method == 'POST' and form.is_valid():
+        sleutel = f'2fa:{gebruiker.pk}'
+        if beveiliging.geblokkeerd(sleutel, beveiliging.MAX_TWEESTAP):
+            fout = 'Te veel foute codes. Wacht een kwartier en probeer dan opnieuw.'
+        else:
+            soort = beveiliging.verifieer_tweestap(gebruiker, form.cleaned_data['code'])
+            if soort:
+                request.session.pop('tweestap_wacht', None)
+                login(request, gebruiker, backend=wacht['backend'])
+                if soort == 'herstel':
+                    over = gebruiker.herstelcodes.filter(gebruikt_op=None).count()
+                    messages.warning(request, f'Je meldde aan met een herstelcode; er blijven er nog {over} over. '
+                                              f'Maak nieuwe aan bij Beveiliging als je ze bijna op zijn.')
+                volgende = wacht.get('volgende')
+                if not volgende or not url_has_allowed_host_and_scheme(volgende, {request.get_host()},
+                                                                         request.is_secure()):
+                    volgende = settings.LOGIN_REDIRECT_URL
+                return redirect(volgende)
+            beveiliging.registreer_mislukt(sleutel)
+            wacht['fouten'] += 1
+            if wacht['fouten'] >= TWEESTAP_MAX_FOUTEN:
+                request.session.pop('tweestap_wacht', None)
+                messages.error(request, 'Te veel foute codes. Meld opnieuw aan.')
+                return redirect('login')
+            request.session['tweestap_wacht'] = wacht
+            fout = 'Die code klopt niet. Kijk of de klok van je telefoon juist staat.'
+    return render(request, 'accounts/tweestap_login.html', {'form': form, 'fout': fout, 'gebruiker': gebruiker})
 
 
 @login_required
@@ -54,9 +127,132 @@ def profiel(request):
         if 'wachtwoord' in request.POST and pw.is_valid():
             pw.save()
             update_session_auth_hash(request, pw.user)
-            messages.success(request, 'Wachtwoord gewijzigd.')
+            n = beveiliging.trek_sessies_in(request.user, behalve=request.session.session_key)
+            messages.success(request, 'Wachtwoord gewijzigd.' + (
+                f' Je bent afgemeld op {n} ander{"e" if n != 1 else ""} toestel{"len" if n != 1 else ""}.' if n else ''))
             return redirect('profiel')
     return render(request, 'accounts/profiel.html', {'form': form, 'pw': pw})
+
+
+# ---------------------------------------------------------------- beveiliging (eigen account)
+
+def _tweestap_verplicht_voor(gebruiker):
+    from instellingen.models import Instellingen
+    orgs = Organisatie.objects.filter(lidmaatschappen__gebruiker=gebruiker, lidmaatschappen__actief=True, actief=True)
+    return list(Organisatie.objects.filter(pk__in=Instellingen.objects.filter(
+        tweestap_verplicht=True, organisatie__in=orgs).values('organisatie')))
+
+
+@login_required
+def beveiliging_view(request):
+    user = request.user
+    huidige = request.session.session_key
+    sessies = beveiliging.actieve_sessies(user)
+    for s in sessies:
+        s.huidige = s.sleutel == huidige
+    sessies.sort(key=lambda s: (not s.huidige, -s.laatst_gezien.timestamp()))
+    return render(request, 'accounts/beveiliging.html', {
+        'sessies': sessies,
+        'herstel_over': user.herstelcodes.filter(gebruikt_op=None).count() if user.heeft_tweestap else 0,
+        'nieuwe_codes': request.session.pop('nieuwe_herstelcodes', None),
+        'verplicht_door': _tweestap_verplicht_voor(user),
+        'uit_form': WachtwoordBevestigForm(user, met_code=True, prefix='uit'),
+        'codes_form': WachtwoordBevestigForm(user, prefix='codes'),
+    })
+
+
+@login_required
+def tweestap_instellen(request):
+    user = request.user
+    if user.heeft_tweestap:
+        return redirect('beveiliging')
+    geheim = request.session.get('tweestap_nieuw')
+    if not geheim:
+        geheim = request.session['tweestap_nieuw'] = beveiliging.nieuw_geheim()
+    form = CodeForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        stap = beveiliging.controleer_code(geheim, form.cleaned_data['code'])
+        if stap is None:
+            form.add_error('code', 'Die code klopt niet. Kijk of de klok van je telefoon juist staat en probeer '
+                                   'de volgende code.')
+        else:
+            from .models import TweeStap
+            with transaction.atomic():
+                TweeStap.objects.create(gebruiker=user, geheim=geheim, laatste_stap=stap)
+                codes = beveiliging.nieuwe_herstelcodes(user)
+            request.session.pop('tweestap_nieuw', None)
+            n = beveiliging.trek_sessies_in(user, behalve=request.session.session_key)
+            request.session['nieuwe_herstelcodes'] = codes
+            messages.success(request, 'Tweestapsverificatie staat aan.' + (
+                f' Andere toestellen ({n}) zijn afgemeld en vragen voortaan ook een code.' if n else ''))
+            return redirect('beveiliging')
+    uri = beveiliging.otpauth_uri(geheim, user.username)
+    return render(request, 'accounts/tweestap_instellen.html', {
+        'form': form, 'qr': beveiliging.qr_svg(uri), 'geheim': beveiliging.geheim_leesbaar(geheim),
+        'verplicht_door': _tweestap_verplicht_voor(user),
+    })
+
+
+@login_required
+@require_POST
+def tweestap_uit(request):
+    user = request.user
+    if not user.heeft_tweestap:
+        return redirect('beveiliging')
+    verplicht = _tweestap_verplicht_voor(user)
+    if verplicht:
+        messages.error(request, f'Uitschakelen kan niet: {", ".join(map(str, verplicht))} vraagt '
+                                f'tweestapsverificatie.')
+        return redirect('beveiliging')
+    form = WachtwoordBevestigForm(user, request.POST, met_code=True, prefix='uit')
+    if form.is_valid():
+        beveiliging.tweestap_uitschakelen(user)
+        messages.success(request, 'Tweestapsverificatie staat uit.')
+    else:
+        messages.error(request, 'Niet uitgeschakeld: ' + ' '.join(e for f in form.errors.values() for e in f))
+    return redirect('beveiliging')
+
+
+@login_required
+@require_POST
+def herstelcodes_nieuw(request):
+    user = request.user
+    form = WachtwoordBevestigForm(user, request.POST, prefix='codes')
+    if not user.heeft_tweestap:
+        return redirect('beveiliging')
+    if form.is_valid():
+        request.session['nieuwe_herstelcodes'] = beveiliging.nieuwe_herstelcodes(user)
+        messages.success(request, 'Nieuwe herstelcodes aangemaakt; de oude werken niet meer.')
+    else:
+        messages.error(request, 'Wachtwoord is niet juist.')
+    return redirect('beveiliging')
+
+
+@login_required
+@require_POST
+def sessie_intrekken(request, pk):
+    sessie = get_object_or_404(Sessie, pk=pk, gebruiker=request.user)
+    if sessie.sleutel == request.session.session_key:
+        return redirect('beveiliging')
+    beveiliging._sessie_store()(session_key=sessie.sleutel).delete()
+    sessie.delete()
+    messages.success(request, f'{sessie.apparaat} is afgemeld.')
+    return redirect('beveiliging')
+
+
+@login_required
+@require_POST
+def sessies_intrekken(request):
+    """Overal afmelden: alle andere toestellen, of met ook_hier=1 ook dit toestel."""
+    if request.POST.get('ook_hier'):
+        beveiliging.trek_sessies_in(request.user)
+        logout(request)
+        messages.success(request, 'Je bent op alle toestellen afgemeld.')
+        return redirect('login')
+    n = beveiliging.trek_sessies_in(request.user, behalve=request.session.session_key)
+    messages.success(request, f'Afgemeld op {n} ander{"e" if n != 1 else ""} toestel{"len" if n != 1 else ""}.'
+                     if n else 'Er waren geen andere toestellen aangemeld.')
+    return redirect('beveiliging')
 
 
 # ---------------------------------------------------------------- gebruikers
@@ -82,7 +278,7 @@ def _laatste_eigenaar(lid, nieuwe_rol=None, actief=True, huidige_rol=None):
 @module_vereist('gebruikers')
 def gebruikers(request):
     org = request.organisatie
-    leden = Lidmaatschap.objects.filter(organisatie=org).select_related('gebruiker', 'rol') \
+    leden = Lidmaatschap.objects.filter(organisatie=org).select_related('gebruiker', 'rol', 'gebruiker__tweestap') \
         .order_by('-actief', 'gebruiker__first_name', 'gebruiker__username')
     for lid in leden:
         lid.beheerbaar = _mag_beheren(request, lid) is None
@@ -154,12 +350,45 @@ def gebruiker_verwijder(request, pk):
     return redirect('gebruikers')
 
 
+@module_vereist('gebruikers', schrijven=True)
+@require_POST
+def gebruiker_afmelden(request, pk):
+    """Meldt een lid af op al zijn toestellen, bv. bij een verloren telefoon of laptop."""
+    lid = get_object_or_404(Lidmaatschap.objects.select_related('gebruiker', 'rol'), pk=pk,
+                            organisatie=request.organisatie)
+    fout = _mag_beheren(request, lid)
+    if fout:
+        messages.error(request, fout)
+    else:
+        n = beveiliging.trek_sessies_in(lid.gebruiker)
+        messages.success(request, f'{lid.gebruiker} is afgemeld op alle toestellen ({n}).')
+    return redirect('gebruikers')
+
+
+@login_required
+@require_POST
+def account_beveiliging_reset(request, pk):
+    """Superadmin: tweestapsverificatie van een account wissen (verloren telefoon zonder herstelcodes)."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    g = get_object_or_404(Gebruiker, pk=pk)
+    if g == request.user:
+        messages.error(request, 'Je eigen tweestapsverificatie beheer je bij Beveiliging.')
+        return redirect('alle_gebruikers')
+    beveiliging.tweestap_uitschakelen(g)
+    n = beveiliging.trek_sessies_in(g)
+    logger.warning('Tweestapsverificatie van %s gewist door %s', g.username, request.user.username)
+    messages.success(request, f'Tweestapsverificatie van {g} gewist en afgemeld op {n} toestel(len). '
+                              f'Bij de volgende aanmelding kan {g} ze opnieuw instellen.')
+    return redirect('alle_gebruikers')
+
+
 @login_required
 def alle_gebruikers(request):
     """Superadmin: alle accounts met hun organisaties."""
     if not request.user.is_superuser:
         raise PermissionDenied
-    gebruikers = Gebruiker.objects.prefetch_related(
+    gebruikers = Gebruiker.objects.select_related('tweestap').prefetch_related(
         Prefetch('lidmaatschappen', queryset=Lidmaatschap.objects.select_related('organisatie', 'rol'))
     ).order_by('username')
     return render(request, 'accounts/alle_gebruikers.html', {'gebruikers': gebruikers})

@@ -1,20 +1,77 @@
 from django import forms
+from django.core.exceptions import ValidationError
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
 from django.contrib.auth.password_validation import validate_password
 
 from core.mixins import OrgFormMixin
 
+from .beveiliging import aanmelden_geblokkeerd, aanmelden_gelukt, aanmelden_mislukt
 from .models import Gebruiker, Lidmaatschap, Organisatie, Rol, Uitnodiging
 from .rollen import GEEN, LEZEN, MODULES, SCHRIJVEN
 
 
 class LoginForm(AuthenticationForm):
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        'invalid_login': 'Gebruikersnaam of wachtwoord is niet juist.',
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['username'].label = 'Gebruikersnaam'
         self.fields['password'].label = 'Wachtwoord'
         for f in self.fields.values():
             f.widget.attrs['class'] = 'form-control form-control-lg'
+
+    def clean(self):
+        naam = self.cleaned_data.get('username')
+        if naam and aanmelden_geblokkeerd(self.request, naam):
+            raise ValidationError('Te veel mislukte pogingen. Wacht een kwartier en probeer dan opnieuw.',
+                                  code='geblokkeerd')
+        try:
+            d = super().clean()
+        except ValidationError:
+            if naam:
+                aanmelden_mislukt(self.request, naam)
+            raise
+        aanmelden_gelukt(naam)
+        return d
+
+
+class CodeForm(forms.Form):
+    code = forms.CharField(label='Code', max_length=20, widget=forms.TextInput(attrs={
+        'class': 'form-control form-control-lg text-center font-monospace', 'autocomplete': 'one-time-code',
+        'inputmode': 'numeric', 'autofocus': True, 'placeholder': '123456'}))
+
+
+class WachtwoordBevestigForm(forms.Form):
+    """Vraagt het huidige wachtwoord (en eventueel een 2FA-code) voor een gevoelige wijziging."""
+
+    wachtwoord = forms.CharField(label='Huidig wachtwoord', strip=False,
+                                 widget=forms.PasswordInput(attrs={'class': 'form-control',
+                                                                   'autocomplete': 'current-password'}))
+
+    def __init__(self, gebruiker, *args, met_code=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.gebruiker = gebruiker
+        if met_code:
+            self.fields['code'] = forms.CharField(
+                label='Code uit je app of herstelcode', max_length=20,
+                widget=forms.TextInput(attrs={'class': 'form-control font-monospace', 'autocomplete': 'one-time-code'}))
+
+    def clean_wachtwoord(self):
+        w = self.cleaned_data['wachtwoord']
+        if not self.gebruiker.check_password(w):
+            raise ValidationError('Wachtwoord is niet juist.')
+        return w
+
+    def clean(self):
+        d = super().clean()
+        if 'code' in self.fields and d.get('code') and not self.errors:
+            from .beveiliging import verifieer_tweestap
+            if not verifieer_tweestap(self.gebruiker, d['code']):
+                self.add_error('code', 'Code is niet juist.')
+        return d
 
 
 class WachtwoordForm(OrgFormMixin, PasswordChangeForm):

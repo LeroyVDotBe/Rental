@@ -6,7 +6,7 @@
 </div>
 <p class="text-muted" style="max-width:820px">Enkel zichtbaar voor superadmins: elk account met de organisaties waar het toegang toe heeft. Toegang geven doe je met een uitnodiging vanuit de betreffende organisatie; toegang intrekken bij Gebruikers &amp; rollen in die organisatie.</p>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-  <thead><tr><th>Account</th><th>Naam</th><th class="d-none d-md-table-cell">E-mail</th><th>Organisaties en rol</th><th class="d-none d-lg-table-cell">Laatst aangemeld</th></tr></thead>
+  <thead><tr><th>Account</th><th>Naam</th><th class="d-none d-md-table-cell">E-mail</th><th>Organisaties en rol</th><th class="d-none d-lg-table-cell">Laatst aangemeld</th><th>2FA</th></tr></thead>
   <tbody>
   {% for g in gebruikers %}
     <tr class="{% if not g.is_active %}text-muted{% endif %}">
@@ -14,6 +14,10 @@
       <td>{{ g.get_full_name|default:"–" }}</td><td class="d-none d-md-table-cell">{{ g.email }}</td>
       <td>{% for l in g.lidmaatschappen.all %}<span class="badge {% if l.actief %}text-bg-dark border{% else %}text-bg-secondary{% endif %} fw-normal me-1">{{ l.organisatie }}: {{ l.rol }}{% if not l.actief %} (gepauzeerd){% endif %}</span>{% empty %}<span class="small text-muted">geen</span>{% endfor %}</td>
       <td class="d-none d-lg-table-cell small">{{ g.last_login|date:"d/m/Y H:i"|default:"nooit" }}</td>
+      <td class="text-nowrap">{% if g.heeft_tweestap %}<i class="bi bi-shield-check text-success" title="Tweestapsverificatie aan"></i>
+        {% if g != request.user %}<form method="post" action="{% url 'account_beveiliging_reset' g.pk %}" class="d-inline" onsubmit="return confirm('Tweestapsverificatie van {{ g|escapejs }} wissen en overal afmelden? Doe dit enkel als je zeker weet dat het om die persoon gaat (bv. telefoon kwijt én geen herstelcodes).')">{% csrf_token %}
+          <button class="btn btn-sm btn-dark text-danger" title="2FA wissen"><i class="bi bi-shield-slash"></i></button></form>{% endif %}
+      {% else %}<i class="bi bi-shield-x text-muted" title="Tweestapsverificatie uit"></i>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody></table></div></div>

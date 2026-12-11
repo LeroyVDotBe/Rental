@@ -63,6 +63,13 @@ class Gebruiker(AbstractUser):
     def __str__(self):
         return self.get_full_name() or self.username
 
+    @property
+    def heeft_tweestap(self):
+        try:
+            return self.tweestap is not None
+        except TweeStap.DoesNotExist:
+            return False
+
     def organisaties(self):
         if self.is_superuser:
             return Organisatie.objects.filter(actief=True)
@@ -219,6 +226,80 @@ class Uitnodiging(models.Model):
     @property
     def geldig(self):
         return self.status == 'open' and self.organisatie.actief
+
+
+class TweeStap(models.Model):
+    """Tweestapsverificatie (TOTP, RFC 6238) van een gebruiker; bestaat enkel als ze aan staat."""
+
+    gebruiker = models.OneToOneField(Gebruiker, on_delete=models.CASCADE, related_name='tweestap')
+    geheim = models.CharField(max_length=64)
+    aangemaakt = models.DateTimeField(auto_now_add=True)
+    laatste_stap = models.BigIntegerField(default=0, help_text='Voorkomt dat dezelfde code twee keer werkt.')
+
+    class Meta:
+        verbose_name = 'tweestapsverificatie'
+        verbose_name_plural = 'tweestapsverificaties'
+
+    def __str__(self):
+        return f'2FA {self.gebruiker}'
+
+
+class HerstelCode(models.Model):
+    """Eenmalige noodcode om in te loggen zonder authenticator-app. Enkel de hash wordt bewaard."""
+
+    gebruiker = models.ForeignKey(Gebruiker, on_delete=models.CASCADE, related_name='herstelcodes')
+    code_hash = models.CharField(max_length=64, db_index=True)
+    gebruikt_op = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'herstelcode'
+        verbose_name_plural = 'herstelcodes'
+
+
+class Sessie(models.Model):
+    """Een aangemelde sessie (toestel) van een gebruiker, zodat ze bekeken en ingetrokken kan worden."""
+
+    gebruiker = models.ForeignKey(Gebruiker, on_delete=models.CASCADE, related_name='sessies')
+    sleutel = models.CharField(max_length=64, unique=True)
+    ip = models.GenericIPAddressField('IP-adres', null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    aangemaakt = models.DateTimeField(default=timezone.now)
+    laatst_gezien = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-laatst_gezien']
+        verbose_name = 'sessie'
+        verbose_name_plural = 'sessies'
+
+    def __str__(self):
+        return f'{self.gebruiker} – {self.apparaat}'
+
+    @property
+    def apparaat(self):
+        ua = self.user_agent or ''
+        browser = next((n for k, n in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('Firefox/', 'Firefox'),
+                                       ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if k in ua), None)
+        systeem = next((n for k, n in (('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'),
+                                       ('Windows', 'Windows'), ('Mac OS X', 'macOS'), ('Linux', 'Linux')) if k in ua),
+                       None)
+        if browser and systeem:
+            return f'{browser} op {systeem}'
+        return browser or systeem or (ua[:60] if ua else 'Onbekend toestel')
+
+    @property
+    def mobiel(self):
+        return any(k in (self.user_agent or '') for k in ('iPhone', 'Android', 'Mobile'))
+
+
+class Inlogpoging(models.Model):
+    """Mislukte aanmeld- of verificatiepoging, voor het tijdelijk blokkeren van raadpogingen."""
+
+    sleutel = models.CharField(max_length=200, db_index=True)
+    tijd = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = 'mislukte aanmelding'
+        verbose_name_plural = 'mislukte aanmeldingen'
 
 
 class OrganisatieModel(models.Model):

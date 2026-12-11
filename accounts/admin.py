@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Gebruiker, Lidmaatschap, Organisatie, Rol, Uitnodiging
+from .models import Gebruiker, Inlogpoging, Lidmaatschap, Organisatie, Rol, Sessie, Uitnodiging
 
 
 class LidmaatschapInline(admin.TabularInline):
@@ -32,3 +32,15 @@ class UitnodigingAdmin(admin.ModelAdmin):
     list_display = ('organisatie', 'naam', 'email', 'rol', 'aangemaakt', 'verloopt_op', 'gebruikt_op', 'ingetrokken')
     list_filter = ('organisatie',)
     readonly_fields = ('token',)
+
+
+@admin.register(Sessie)
+class SessieAdmin(admin.ModelAdmin):
+    list_display = ('gebruiker', 'apparaat', 'ip', 'aangemaakt', 'laatst_gezien')
+    fields = readonly_fields = ('gebruiker', 'ip', 'user_agent', 'aangemaakt', 'laatst_gezien')
+
+
+@admin.register(Inlogpoging)
+class InlogpogingAdmin(admin.ModelAdmin):
+    list_display = ('sleutel', 'tijd')
+    list_filter = ('tijd',)

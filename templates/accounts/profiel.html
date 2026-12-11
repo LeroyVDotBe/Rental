@@ -11,9 +11,15 @@
     <form method="post">{% csrf_token %}<div class="row g-3">{% for veld in pw %}{% include 'core/_veld.html' %}{% endfor %}</div>
       <button class="btn btn-primary mt-3" name="wachtwoord" value="1">Wachtwoord wijzigen</button></form>
   </div></div></div>
+  <div class="col-12"><div class="card"><div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <i class="bi bi-shield-lock fs-3 text-muted"></i>
+    <div class="flex-grow-1"><div class="fw-semibold">Tweestapsverificatie en aangemelde toestellen</div>
+      <div class="small text-muted">{% if user.heeft_tweestap %}Tweestapsverificatie staat aan.{% else %}Tweestapsverificatie staat uit. Zet ze aan voor een veiliger account.{% endif %}</div></div>
+    <a href="{% url 'beveiliging' %}" class="btn btn-dark">Beveiliging</a>
+  </div></div></div>
   <div class="col-12"><div class="card"><div class="card-header"><i class="bi bi-diagram-3"></i> Mijn organisaties</div>
     <ul class="list-group list-group-flush">
-      {% for l in user.lidmaatschappen.all %}<li class="list-group-item d-flex justify-content-between">{{ l.organisatie }} <span class="badge text-bg-dark border">{{ l.get_rol_display }}</span></li>{% endfor %}
+      {% for l in user.lidmaatschappen.all %}<li class="list-group-item d-flex justify-content-between">{{ l.organisatie }} <span class="badge text-bg-dark border">{{ l.rol }}</span></li>{% endfor %}
     </ul></div></div>
 </div>
 {% endblock %}

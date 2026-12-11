@@ -4,11 +4,13 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.static import serve
 
+from accounts.views import admin_login
 from core import views as core_views
 from inventaris import views as inventaris_views
 
 admin.site.site_header = 'S&L Rental Manager – beheer'
 admin.site.site_title = 'S&L Rental Manager'
+admin.site.login = admin_login  # geen aparte admin-aanmelding naast de tweestapsverificatie
 
 urlpatterns = [
     path('instellingen/', include('instellingen.urls')),

@@ -27,7 +27,7 @@
 <div class="card mb-3">
   <div class="card-header"><i class="bi bi-people"></i> Mensen met toegang <span class="badge text-bg-dark border ms-1">{{ leden|length }}</span></div>
   <div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>Naam</th><th>Gebruikersnaam</th><th class="d-none d-md-table-cell">E-mail</th><th>Rol</th><th>Toegang</th><th></th></tr></thead>
+    <thead><tr><th>Naam</th><th>Gebruikersnaam</th><th class="d-none d-md-table-cell">E-mail</th><th>Rol</th><th>Toegang</th><th class="d-none d-sm-table-cell" title="Tweestapsverificatie">2FA</th><th></th></tr></thead>
     <tbody>
     {% for l in leden %}
       <tr class="{% if not l.actief %}text-muted{% endif %}">
@@ -35,8 +35,11 @@
         <td>{{ l.gebruiker.username }}</td><td class="d-none d-md-table-cell">{{ l.gebruiker.email }}</td>
         <td><span class="badge {% if l.rol.is_eigenaar %}text-bg-warning{% else %}text-bg-dark border{% endif %}">{{ l.rol }}</span></td>
         <td>{% if l.actief %}<span class="badge text-bg-success">Actief</span>{% else %}<span class="badge text-bg-secondary">Gepauzeerd</span>{% endif %}</td>
+        <td class="d-none d-sm-table-cell">{% if l.gebruiker.heeft_tweestap %}<i class="bi bi-shield-check text-success" title="Tweestapsverificatie aan"></i>{% else %}<i class="bi bi-shield-x text-muted" title="Tweestapsverificatie uit"></i>{% endif %}</td>
         <td class="text-end text-nowrap">{% if kan_beheren and l.beheerbaar %}
           <a href="{% url 'gebruiker_wijzig' l.pk %}" class="btn btn-sm btn-dark" title="Rol of toegang wijzigen"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{% url 'gebruiker_afmelden' l.pk %}" class="d-inline" onsubmit="return confirm('{{ l.gebruiker|escapejs }} afmelden op alle toestellen? Hij of zij kan daarna gewoon opnieuw aanmelden.')">{% csrf_token %}
+            <button class="btn btn-sm btn-dark" title="Afmelden op alle toestellen"><i class="bi bi-door-closed"></i></button></form>
           <form method="post" action="{% url 'gebruiker_verwijder' l.pk %}" class="d-inline" onsubmit="return confirm('Toegang van {{ l.gebruiker|escapejs }} tot {{ org|escapejs }} intrekken? Het account blijft bestaan.')">{% csrf_token %}
             <button class="btn btn-sm btn-dark text-danger" title="Toegang intrekken"><i class="bi bi-person-x"></i></button></form>
         {% endif %}</td>

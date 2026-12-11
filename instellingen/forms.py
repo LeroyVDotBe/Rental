@@ -12,6 +12,7 @@ GROEPEN = [
     ('Waarschuwingen op dashboard en magazijn', 'bell',
      ['keuring_waarschuwing_dagen', 'overboeking_horizon_dagen', 'crew_bevestiging_dagen', 'vertrek_dagen',
       'uitlever_dagen']),
+    ('Beveiliging', 'shield-lock', ['tweestap_verplicht']),
 ]
 
 

@@ -81,6 +81,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounts.middleware.OrganisatieMiddleware',
+    'accounts.middleware.BeveiligingMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -168,4 +169,12 @@ EMAIL_USE_TLS = _env_bool('EMAIL_USE_TLS', '1')
 EMAIL_USE_SSL = _env_bool('EMAIL_USE_SSL', '0')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or EMAIL_HOST_USER or 'webmaster@localhost'
 EMAIL_TIMEOUT = 15
+
+# Beveiliging
+# Header met het echte IP-adres van de bezoeker achter een proxy, bv. HTTP_CF_CONNECTING_IP (Cloudflare) of
+# HTTP_X_REAL_IP. Leeg = het IP van de rechtstreekse verbinding. Gebruikt voor het blokkeren van raadpogingen en
+# in het overzicht van aangemelde toestellen.
+IP_HEADER = os.environ.get('DJANGO_IP_HEADER', '').strip()
+SESSION_COOKIE_AGE = int(os.environ.get('DJANGO_SESSIE_DAGEN', '14')) * 24 * 3600
+TWEESTAP_UITGEVER = os.environ.get('TWEESTAP_UITGEVER', 'Rental Manager')
 
