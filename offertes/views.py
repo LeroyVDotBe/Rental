@@ -142,7 +142,8 @@ def offerte_pdf(request, pk):
     for r in regels:
         groepen.setdefault(r.get_soort_display(), []).append(r)
     return pdf_response('offertes/pdf.html', {'o': o, 'groepen': groepen, 't': o.totalen(),
-                                              'org': request.organisatie},
+                                              'org': request.organisatie,
+                                              'inst': Instellingen.voor(request.organisatie)},
                         f'Offerte_{o.nummer}.pdf', request, download='download' in request.GET)
 
 

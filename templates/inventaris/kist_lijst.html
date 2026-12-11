@@ -5,6 +5,7 @@
   <div><div class="kruimel"><a href="{% url 'inventaris:artikelen' %}">Inventaris</a></div><h1>Kisten</h1></div>
   <div class="acties">
     <a href="{% url 'inventaris:kist_labels' %}" class="btn btn-dark" target="_blank"><i class="bi bi-qr-code"></i> Labels</a>
+    <a href="{% url 'inventaris:kist_blad' %}" class="btn btn-dark" target="_blank" title="Een A4-blad per kist"><i class="bi bi-file-earmark-richtext"></i> A4-bladen</a>
     {% if schrijfrechten.inventaris %}<a href="{% url 'inventaris:kist_nieuw' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nieuwe kist</a>{% endif %}
   </div>
 </div>

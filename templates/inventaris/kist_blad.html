@@ -1,0 +1,79 @@
+{% load static %}<!DOCTYPE html>
+<html lang="nl-BE"><head><meta charset="utf-8"><title>Kistbladen</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+  @page { size: A4 {% if liggend %}landscape{% else %}portrait{% endif %}; margin: 8mm; }
+  :root { --accent: {{ inst.accent }}; --donker: {{ inst.accent_donker }}; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Arial, Helvetica, sans-serif; margin: 0; background: #888; color: #000; }
+  .balk-scherm { background: #222; color: #fff; padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .balk-scherm a, .balk-scherm button { background: #444; color: #fff; border: 0; padding: 7px 12px; border-radius: 6px; text-decoration: none; font-size: 14px; cursor: pointer; }
+  .balk-scherm a.actief { background: var(--accent); }
+  .blad { background: #fff; margin: 12px auto; padding: 10mm; display: flex; flex-direction: column; overflow: hidden;
+          {% if liggend %}width: 297mm; height: 210mm;{% else %}width: 210mm; height: 297mm;{% endif %} page-break-after: always; }
+  .kop { display: flex; justify-content: space-between; align-items: center; background: var(--donker); color: #fff;
+         padding: 5mm 7mm; border-radius: 4mm; }
+  .kop img { max-height: 16mm; max-width: 60mm; background: #fff; padding: 1.5mm; border-radius: 2mm; }
+  .kop .org { font-size: 9mm; font-weight: 800; letter-spacing: .3mm; }
+  .kop .eigendom { text-align: right; font-size: 3.6mm; line-height: 1.35; }
+  .midden { display: flex; gap: 8mm; flex: 1; margin-top: 6mm; min-height: 0; }
+  .links { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .naam { font-size: {% if liggend %}24mm{% else %}20mm{% endif %}; font-weight: 900; line-height: 1; text-transform: uppercase; word-break: break-word; }
+  .omschr { font-size: 5mm; color: #333; margin-top: 2mm; }
+  .inhoud { margin-top: 5mm; border-top: 1.2mm solid #000; flex: 1; overflow: hidden; }
+  .inhoud table { width: 100%; border-collapse: collapse; font-size: 5mm; }
+  .inhoud td { padding: 1.8mm 1mm; border-bottom: .3mm solid #bbb; vertical-align: top; }
+  .inhoud td.n { font-weight: 900; font-size: 7mm; width: 18mm; }
+  .inhoud .sn { font-size: 3.2mm; color: #444; font-family: monospace; }
+  .rechts { width: {% if liggend %}78mm{% else %}66mm{% endif %}; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .rechts svg { width: 100%; height: auto; border: .6mm solid #000; border-radius: 2mm; }
+  .code { font-family: monospace; font-size: 6mm; font-weight: bold; margin-top: 2mm; letter-spacing: .5mm; }
+  .scan { font-size: 3.4mm; color: #444; }
+  .feit { margin-top: 4mm; width: 100%; border: .4mm solid #000; border-radius: 2mm; padding: 2mm; }
+  .feit .w { font-size: 8mm; font-weight: 900; } .feit .l { font-size: 3.2mm; text-transform: uppercase; color: #444; }
+  .voet { display: flex; justify-content: space-between; align-items: center; margin-top: 5mm; border-top: 1.2mm solid #000; padding-top: 3mm; }
+  .pict { display: flex; gap: 6mm; font-size: 4mm; font-weight: bold; text-transform: uppercase; }
+  .pict span { display: flex; align-items: center; gap: 1.5mm; } .pict i { font-size: 8mm; }
+  .terug { font-size: 3.6mm; text-align: right; }
+  @media print { body { background: #fff; } .balk-scherm { display: none; } .blad { margin: 0; padding: 0;
+    {% if liggend %}width: 281mm; height: 194mm;{% else %}width: 194mm; height: 281mm;{% endif %} } }
+</style></head><body>
+<div class="balk-scherm">
+  <button onclick="window.print()">Afdrukken</button>
+  <span>{{ bladen|length }} blad(en)</span>
+  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting=liggend{% if zonder_sn %}&amp;sn=0{% endif %}" class="{% if liggend %}actief{% endif %}">Liggend</a>
+  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting=staand{% if zonder_sn %}&amp;sn=0{% endif %}" class="{% if not liggend %}actief{% endif %}">Staand</a>
+  <a href="?{% for b in bladen %}k={{ b.kist.pk }}&amp;{% endfor %}richting={% if liggend %}liggend{% else %}staand{% endif %}{% if not zonder_sn %}&amp;sn=0{% endif %}">{% if zonder_sn %}Met{% else %}Zonder{% endif %} serienummers</a>
+  <span style="opacity:.7">Tip: druk af in kleur en steek het blad in het venster van de flightcase.</span>
+</div>
+{% for b in bladen %}
+<div class="blad">
+  <div class="kop">
+    <div>{% if org.logo %}<img src="{{ org.logo.url }}" alt="">{% else %}<span class="org">{{ org.naam }}</span>{% endif %}</div>
+    <div class="eigendom">Eigendom van <b>{{ org.naam }}</b>{% if org.telefoon %}<br><i class="bi bi-telephone"></i> {{ org.telefoon }}{% endif %}{% if org.website %}<br>{{ org.website }}{% elif org.email %}<br>{{ org.email }}{% endif %}</div>
+  </div>
+  <div class="midden">
+    <div class="links">
+      <div class="naam">{{ b.kist.naam }}</div>
+      {% if b.kist.omschrijving %}<div class="omschr">{{ b.kist.omschrijving }}</div>{% endif %}
+      <div class="inhoud"><table>
+        {% for r in b.regels %}<tr><td class="n">{{ r.aantal }}×</td><td>{{ r.artikel.naam }}{% if r.artikel.merk or r.artikel.model %} <span style="color:#555">{{ r.artikel.merk }} {{ r.artikel.model }}</span>{% endif %}
+          {% if r.sn and not zonder_sn %}<div class="sn">S/N {{ r.sn|join:" · " }}</div>{% endif %}</td></tr>
+        {% empty %}<tr><td>Deze kist is nog leeg.</td></tr>{% endfor %}
+      </table></div>
+    </div>
+    <div class="rechts">
+      {{ b.svg|safe }}
+      <div class="code">{{ b.kist.code }}</div>
+      <div class="scan">Scan bij laden en retour</div>
+      {% if b.gewicht %}<div class="feit"><div class="l">Gewicht{% if not b.gewicht_volledig %} (ongeveer){% endif %}</div><div class="w">{{ b.gewicht|floatformat:0 }} kg</div></div>{% endif %}
+      {% if b.kist.locatie %}<div class="feit"><div class="l">Plaats in magazijn</div><div style="font-size:5mm;font-weight:bold">{{ b.kist.locatie }}</div></div>{% endif %}
+    </div>
+  </div>
+  <div class="voet">
+    <div class="pict"><span><i class="bi bi-arrow-up-square"></i> Deze kant boven</span><span><i class="bi bi-umbrella"></i> Droog houden</span><span><i class="bi bi-exclamation-triangle"></i> Breekbaar</span></div>
+    <div class="terug">Gevonden of verkeerd geleverd?<br>Breng terug naar <b>{{ org.naam }}</b>{% if org.gemeente %}, {{ org.gemeente }}{% endif %}</div>
+  </div>
+</div>
+{% empty %}<p style="color:#fff;padding:20px">Geen kisten gevonden.</p>{% endfor %}
+</body></html>

@@ -4,7 +4,8 @@
 <div class="paginakop">
   <div><div class="kruimel"><a href="{% url 'inventaris:kisten' %}">Kisten</a></div><h1><i class="bi bi-archive"></i> {{ kist.naam }}</h1></div>
   <div class="acties">
-    <a href="{% url 'inventaris:kist_labels' %}?k={{ kist.pk }}" class="btn btn-dark" target="_blank"><i class="bi bi-qr-code"></i> Label</a>
+    <div class="btn-group"><a href="{% url 'inventaris:kist_labels' %}?k={{ kist.pk }}" class="btn btn-dark" target="_blank"><i class="bi bi-qr-code"></i> Label</a>
+      <a href="{% url 'inventaris:kist_blad' %}?k={{ kist.pk }}" class="btn btn-dark" target="_blank"><i class="bi bi-file-earmark-richtext"></i> A4-blad</a></div>
     {% if kan_schrijven %}
     <form method="post" action="{% url 'inventaris:kist_kopie' kist.pk %}" class="d-inline">{% csrf_token %}
       <button class="btn btn-dark" title="Nieuwe kist met dezelfde soort inhoud"><i class="bi bi-copy"></i> Nog zo'n kist</button></form>

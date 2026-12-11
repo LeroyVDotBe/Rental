@@ -1221,3 +1221,28 @@ class OnlineTekenenTest(Basis):
     def test_andere_organisatie_kan_link_niet_maken(self):
         self.login('eigenaar', self.af)
         self.assertEqual(self.client.post(f'/offertes/{self.o.pk}/link/', {'actie': 'maak'}).status_code, 404)
+
+
+class KistBladEnPdfTest(Basis):
+    def test_a4_blad_en_pdf_kleuren(self):
+        from inventaris.models import Kist
+        from instellingen.models import Instellingen
+        self.login('eigenaar', self.sl)
+        k = Kist.objects.create(organisatie=self.sl, naam='Kabelkist A')
+        self.client.post(f'/inventaris/kisten/{k.pk}/', {
+            'artikel': Artikel.objects.get(organisatie=self.sl, naam__startswith='XLR').pk, 'aantal': 20})
+        r = self.client.get(f'/inventaris/kisten/blad/?k={k.pk}&richting=staand')
+        self.assertContains(r, 'Kabelkist A')
+        self.assertContains(r, k.code)
+        self.assertContains(r, '<svg')
+        self.assertContains(r, 'portrait')
+        inst = Instellingen.voor(self.sl)
+        inst.accentkleur = '#ff8800'
+        inst.save()
+        from django.template.loader import render_to_string
+        o = Offerte.objects.filter(organisatie=self.sl).first()
+        html = render_to_string('offertes/pdf.html', {'o': o, 'groepen': {}, 't': o.totalen(), 'org': self.sl,
+                                                      'inst': inst})
+        self.assertIn(inst.accent_donker, html)
+        self.assertIn('S&amp;L Productions', html)
+        self.assertEqual(self.client.get(f'/offertes/{o.pk}/pdf/').status_code, 200)

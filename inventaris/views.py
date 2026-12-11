@@ -512,3 +512,43 @@ def kist_labels(request):
                 'svg': qr_svg(request.build_absolute_uri(reverse('scan', args=[k.code])), schaal=4)}
                for k in kisten.prefetch_related('inhoud', 'inhoud__artikel')]
     return render(request, 'inventaris/labels.html', {'labels': labels_})
+
+
+@module_vereist('inventaris')
+def kist_blad(request):
+    """A4-blad voor op de flightcase: grote naam, eigenaar, QR-code en inhoud. Eén pagina per kist."""
+    from decimal import Decimal
+
+    from instellingen.models import Instellingen
+    ids = request.GET.getlist('k')
+    kisten = Kist.objects.filter(organisatie=request.organisatie).select_related('locatie').prefetch_related(
+        'inhoud', 'inhoud__artikel', 'inhoud__toestel')
+    if ids:
+        kisten = kisten.filter(pk__in=ids)
+    else:
+        kisten = kisten.filter(actief=True)
+    bladen = []
+    for k in kisten:
+        regels = {}
+        for i in k.inhoud.all():
+            x = regels.setdefault(i.artikel.pk, {'artikel': i.artikel, 'aantal': 0, 'sn': []})
+            if i.toestel_id:
+                x['aantal'] += 1
+                x['sn'].append(i.toestel.serienummer or i.toestel.code)
+            else:
+                x['aantal'] += i.aantal
+        gewicht = k.gewicht_kg or Decimal('0')
+        volledig = True
+        for x in regels.values():
+            if x['artikel'].gewicht_kg:
+                gewicht += x['artikel'].gewicht_kg * x['aantal']
+            else:
+                volledig = False
+        bladen.append({'kist': k, 'regels': list(regels.values()), 'gewicht': gewicht if gewicht else None,
+                       'gewicht_volledig': volledig,
+                       'svg': qr_svg(request.build_absolute_uri(reverse('scan', args=[k.code])), schaal=10)})
+    return render(request, 'inventaris/kist_blad.html', {
+        'bladen': bladen, 'inst': Instellingen.voor(request.organisatie),
+        'liggend': request.GET.get('richting', 'liggend') != 'staand',
+        'zonder_sn': request.GET.get('sn') == '0',
+    })

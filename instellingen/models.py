@@ -113,6 +113,12 @@ class Instellingen(models.Model):
         return ', '.join(str(int(k[i:i + 2], 16)) for i in (0, 2, 4))
 
     @property
+    def accent_licht(self):
+        """Heel lichte tint van de accentkleur (achtergrond van tussentitels in PDF's)."""
+        k = self.accent.lstrip('#')
+        return '#' + ''.join(f'{int(int(k[i:i + 2], 16) * .12 + 255 * .88):02x}' for i in (0, 2, 4))
+
+    @property
     def accent_donker(self):
         k = self.accent.lstrip('#')
         return '#' + ''.join(f'{int(int(k[i:i + 2], 16) * .8):02x}' for i in (0, 2, 4))

@@ -4,19 +4,20 @@
   @page { size: a4 portrait; margin: 1.5cm 1.5cm 2cm 1.5cm;
           @frame footer { -pdf-frame-content: voet; bottom: 0.8cm; margin-left: 1.5cm; margin-right: 1.5cm; height: 1cm; } }
   body { font-family: Helvetica; font-size: 9pt; color: #222; }
-  h1 { font-size: 18pt; color: #1f8a4c; margin: 0; }
+  h1 { font-size: 18pt; color: {{ inst.accent_donker|default:"#1f8a4c" }}; margin: 0; }
+  .bedrijf { font-size: 13pt; font-weight: bold; color: {{ inst.accent_donker|default:"#1f8a4c" }}; }
   .klein { font-size: 8pt; color: #666; }
   table { width: 100%; }
   .regels th { background-color: #2b3037; color: #fff; padding: 4px; font-size: 8pt; text-align: left; }
   .regels td { padding: 4px; border-bottom: 0.5px solid #ddd; }
   .r { text-align: right; } .c { text-align: center; }
-  .groep td { background-color: #eef7f1; font-weight: bold; color: #1f8a4c; }
+  .groep td { background-color: {{ inst.accent_licht|default:"#eef7f1" }}; font-weight: bold; color: {{ inst.accent_donker|default:"#1f8a4c" }}; }
   .kader { border: 0.5px solid #ccc; padding: 8px; }
   .vak { border: 0.5px solid #999; width: 10px; height: 10px; }
 </style></head>
 <body>
 <table><tr>
-  <td width="55%" valign="top">{% if org.logo %}<img src="{{ org.logo.url }}" height="55">{% else %}<h1>{{ org.naam }}</h1>{% endif %}
+  <td width="55%" valign="top">{% if org.logo %}<img src="{{ org.logo.url }}" height="55"><br>{% endif %}<span class="bedrijf">{{ org.naam }}</span>
     <div class="klein">{% for r in org.adres_regels %}{{ r }}<br>{% endfor %}{{ org.telefoon }} {{ org.email }}</div></td>
   <td width="45%" valign="top"><div class="kader"><b>{{ bon.klant.naam }}</b><br>{% for r in bon.klant.adres_regels %}{{ r }}<br>{% endfor %}{% if bon.opdracht.contactpersoon %}Contact: {{ bon.opdracht.contactpersoon.naam }} {{ bon.opdracht.contactpersoon.telefoon }}{% endif %}</div></td>
 </tr></table>

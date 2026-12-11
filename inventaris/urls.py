@@ -28,6 +28,7 @@ urlpatterns = [
     path('kisten/', views.KistLijst.as_view(), name='kisten'),
     path('kisten/nieuw/', views.KistNieuw.as_view(), name='kist_nieuw'),
     path('kisten/labels/', views.kist_labels, name='kist_labels'),
+    path('kisten/blad/', views.kist_blad, name='kist_blad'),
     path('kisten/<int:pk>/', views.kist_detail, name='kist_detail'),
     path('kisten/<int:pk>/wijzig/', views.KistWijzig.as_view(), name='kist_wijzig'),
     path('kisten/<int:pk>/kopie/', views.kist_kopie, name='kist_kopie'),

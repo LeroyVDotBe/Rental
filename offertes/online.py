@@ -31,7 +31,7 @@ def _groepen(o):
 
 
 def _pdf_context(o):
-    return {'o': o, 'groepen': _groepen(o), 't': o.totalen(), 'org': o.organisatie}
+    return {'o': o, 'groepen': _groepen(o), 't': o.totalen(), 'org': o.organisatie, 'inst': _instellingen(o)}
 
 
 def link_voor(request, o):
