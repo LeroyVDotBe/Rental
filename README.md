@@ -61,10 +61,10 @@ in de projectmap.
 | App | Inhoud |
 |-----|--------|
 | `accounts` | Gebruikers, organisaties, rollen per organisatie met instelbare rechten (modules in `accounts/rollen.py`), uitnodigingen, organisatiewissel |
-| `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen |
+| `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen, kisten/flightcases met vaste inhoud |
 | `klanten` | Bedrijven/particulieren, contactpersonen, btw-regime, historiek |
 | `planning` | Opdrachten (crew of losse verhuur), kalender dag/week/maand, reserveringen met controle op dubbele boekingen, externe inhuur, crew |
-| `offertes` | Offertes met materiaal/verbruik/personeel/transport, kortingen, Belgische btw, PDF, omzetten naar opdracht |
+| `offertes` | Offertes met materiaal/verbruik/personeel/transport, kortingen, Belgische btw, PDF, online laten ondertekenen via een link, omzetten naar opdracht |
 | `personeel` | Medewerkers & freelancers, functies & dagprijzen, afwezigheden, beschikbaarheidsraster |
 | `magazijn` | Uitleverbonnen (laden/aanvinken, scannen, handtekening, PDF, gedeeltelijke retour), retour scannen, schade, ontbrekend, onderhoud |
 | `instellingen` | Instellingenpagina per organisatie (bedrijfsgegevens, werking, huisstijl, CSV-export); tabblad Systeem met back-up en organisatiebeheer enkel voor de superadmin |
@@ -84,6 +84,19 @@ in de projectmap.
 - Toegang geven gebeurt met een **uitnodigingslink** (eenmalig, standaard 7 dagen geldig). Wie al een
   account heeft (bv. bij een andere organisatie), meldt aan en aanvaardt; anders maakt hij een account.
   Met `EMAIL_HOST` e.a. ingesteld wordt de link ook gemaild.
+
+## Kisten en online tekenen
+
+- **Kisten** (*Inventaris → Kisten*): een flightcase of kabelkist met vaste inhoud (toestellen met serienummer
+  of aantallen). Met *Nog zo'n kist* maak je snel MH-kist 2, 3, ... met vrije toestellen. Op een
+  conceptbon stelt de app kisten voor voor wat nog mee moet, zonder meer mee te geven dan nodig
+  (12 moving heads met kisten van 4 = 3 kisten). Een kist scannen bij het laden of bij het retour
+  verwerkt de hele inhoud. Onvolledige kisten (defect toestel, toestel op een andere bon) worden gemeld.
+- **Offerte online ondertekenen**: bij een offerte maak je een geheime link (of mail je die naar de klant).
+  De klant bekijkt de offerte zonder account, downloadt de PDF en tekent of weigert. Na het tekenen
+  staat de offerte op *Aanvaard*, wordt de getekende PDF bewaard en kan de offerte niet meer gewijzigd
+  worden (dupliceren kan wel). Is de offerte intussen aangepast, dan moet de klant de nieuwe versie
+  opnieuw bekijken voor hij kan tekenen. Wie de offerte opmaakte, krijgt een mail (als e-mail ingesteld is).
 
 ## Beveiliging
 

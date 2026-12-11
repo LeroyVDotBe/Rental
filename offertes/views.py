@@ -57,6 +57,10 @@ def _hulpdata(org):
 def offerte_form(request, pk=None):
     org = request.organisatie
     offerte = get_object_or_404(Offerte, pk=pk, organisatie=org) if pk else None
+    if offerte and offerte.is_getekend:
+        messages.error(request, f'Offerte {offerte.nummer} is door de klant ondertekend en kan niet meer gewijzigd '
+                                f'worden. Dupliceer ze om een nieuwe versie te maken.')
+        return redirect(offerte)
     if offerte and offerte.status == Offerte.Status.OMGEZET:
         messages.warning(request, 'Deze offerte is al omgezet naar een opdracht. Wijzigingen worden niet '
                                   'automatisch doorgevoerd in de opdracht.')
@@ -119,9 +123,13 @@ def offerte_detail(request, pk):
     besch = _beschikbaarheid_regels(o)
     for r in regels:
         r.c_besch = besch.get(r.artikel_id)
+    from .online import _ontvanger, link_voor
     return render(request, 'offertes/detail.html', {
         'o': o, 'regels': regels, 't': o.totalen(), 'statussen': Offerte.Status.choices,
         'heeft_tekort': any(v['tekort'] for v in besch.values()),
+        'online_link': link_voor(request, o) if o.teken_token else '',
+        'mail_naar': _ontvanger(o),
+        'gewijzigd_na_tekenen': o.is_getekend and o.getekende_versie != o.versie(),
     })
 
 
@@ -164,6 +172,9 @@ def offerte_dupliceer(request, pk):
     o.geldig_tot = o.datum + timedelta(days=Instellingen.voor(request.organisatie).offerte_geldigheid_dagen)
     o.titel = f'{o.titel} (kopie)'
     o.opgemaakt_door = request.user
+    # een kopie is nog niet verstuurd of getekend
+    o.teken_token = o.link_aangemaakt = o.bekeken_op = o.getekend_op = o.getekend_ip = o.getekend_pdf = None
+    o.getekend_naam = o.getekend_email = o.handtekening = o.getekende_versie = o.klant_reactie = ''
     o.save()
     for r in regels:
         r.pk = r.id = None

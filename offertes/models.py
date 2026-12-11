@@ -54,6 +54,19 @@ class Offerte(OrganisatieModel):
     )
     octopus_nummer = models.CharField('Offerte-/factuurnummer Octopus', max_length=40, blank=True)
 
+    # online bekijken en ondertekenen door de klant
+    teken_token = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    link_aangemaakt = models.DateTimeField(null=True, blank=True, editable=False)
+    bekeken_op = models.DateTimeField('Eerst bekeken door klant', null=True, blank=True, editable=False)
+    getekend_op = models.DateTimeField(null=True, blank=True, editable=False)
+    getekend_naam = models.CharField('Getekend door', max_length=120, blank=True, editable=False)
+    getekend_email = models.EmailField(blank=True, editable=False)
+    getekend_ip = models.GenericIPAddressField(null=True, blank=True, editable=False)
+    handtekening = models.TextField(blank=True, editable=False)
+    getekende_versie = models.CharField(max_length=64, blank=True, editable=False)
+    getekend_pdf = models.BinaryField(null=True, blank=True, editable=False)
+    klant_reactie = models.TextField('Reactie van de klant', blank=True, editable=False)
+
     class Meta:
         ordering = ['-datum', '-nummer']
         verbose_name = 'offerte'
@@ -109,6 +122,27 @@ class Offerte(OrganisatieModel):
     @property
     def totaal_excl(self):
         return self.totalen()['excl']
+
+    @property
+    def is_getekend(self):
+        return self.getekend_op is not None
+
+    @property
+    def kan_getekend_worden(self):
+        return (self.status in (self.Status.CONCEPT, self.Status.VERZONDEN) and not self.is_getekend
+                and self.geldig_tot >= timezone.localdate() and self.organisatie.actief)
+
+    def versie(self):
+        """Vingerafdruk van de inhoud, zodat een klant nooit een andere versie tekent dan hij zag."""
+        import hashlib
+        import json
+        velden = [self.nummer, self.titel, self.klant_id, str(self.datum), str(self.geldig_tot), self.locatie_naam,
+                  self.locatie_adres, str(self.opbouw_start), str(self.event_start), str(self.event_einde),
+                  str(self.afbraak_einde), str(self.korting_pct), self.inleiding, self.opmerkingen]
+        regels = [[r.soort, r.omschrijving, str(r.aantal), str(r.dagen), str(r.eenheidsprijs), str(r.korting_pct),
+                   str(r.btw_pct)] for r in self.regels.all()]
+        data = json.dumps([velden, regels, self.organisatie.offerte_voorwaarden], default=str)
+        return hashlib.sha256(data.encode()).hexdigest()
 
 
 class OfferteRegel(models.Model):

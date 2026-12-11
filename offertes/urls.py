@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import online, views
 
 app_name = 'offertes'
 
@@ -14,4 +14,6 @@ urlpatterns = [
     path('<int:pk>/dupliceer/', views.offerte_dupliceer, name='dupliceer'),
     path('<int:pk>/omzetten/', views.offerte_omzetten, name='omzetten'),
     path('<int:pk>/verwijder/', views.OfferteVerwijder.as_view(), name='verwijder'),
+    path('<int:pk>/link/', online.offerte_link, name='link'),
+    path('<int:pk>/getekend.pdf', online.offerte_getekend_pdf, name='getekend_pdf'),
 ]

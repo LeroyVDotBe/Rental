@@ -1135,3 +1135,89 @@ class KistTest(Basis):
         x = next(x for x in r.context['materiaal'] if x['artikel'] == self.mh)
         self.assertEqual(len(x['kisten']), 2)
         self.assertContains(r, '2 kisten')
+
+
+class OnlineTekenenTest(Basis):
+    HANDTEKENING = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+    def setUp(self):
+        self.login('eigenaar', self.sl)
+        self.o = Offerte.objects.filter(organisatie=self.sl, status__in=['concept', 'verzonden']).first()
+        self.o.geldig_tot = timezone.localdate() + timedelta(days=10)
+        self.o.save()
+        self.client.post(f'/offertes/{self.o.pk}/link/', {'actie': 'maak'})
+        self.o.refresh_from_db()
+        self.url = f'/offerte/{self.o.teken_token}/'
+
+    def teken(self, client=None, **extra):
+        data = {'actie': 'tekenen', 'versie': self.o.versie(), 'naam': 'Jan Klant', 'email': 'jan@example.com',
+                'akkoord': 'on', 'handtekening': self.HANDTEKENING, **extra}
+        return (client or self.client).post(self.url, data)
+
+    def test_link_en_tekenen_zonder_account(self):
+        from django.test import Client
+        self.assertEqual(self.o.status, 'verzonden')
+        anoniem = Client()
+        r = anoniem.get(self.url)
+        self.assertContains(r, self.o.nummer)
+        self.assertContains(r, 'Offerte ondertekenen')
+        self.o.refresh_from_db()
+        self.assertIsNotNone(self.o.bekeken_op)
+        self.teken(anoniem)
+        self.o.refresh_from_db()
+        self.assertEqual(self.o.status, 'aanvaard')
+        self.assertEqual(self.o.getekend_naam, 'Jan Klant')
+        self.assertTrue(bytes(self.o.getekend_pdf).startswith(b'%PDF'))
+        self.assertContains(anoniem.get(self.url), 'Ondertekend')
+        self.assertEqual(anoniem.get(f'{self.url}pdf/')['Content-Type'], 'application/pdf')
+        # medewerkers zien het en kunnen niet meer wijzigen
+        self.assertContains(self.client.get(f'/offertes/{self.o.pk}/'), 'Jan Klant')
+        self.assertEqual(self.client.get(f'/offertes/{self.o.pk}/getekend.pdf').status_code, 200)
+        self.assertRedirects(self.client.get(f'/offertes/{self.o.pk}/wijzig/'), f'/offertes/{self.o.pk}/',
+                             fetch_redirect_response=False)
+        # tweede keer tekenen verandert niets
+        self.teken(anoniem, naam='Iemand anders')
+        self.o.refresh_from_db()
+        self.assertEqual(self.o.getekend_naam, 'Jan Klant')
+
+    def test_gewijzigde_offerte_niet_ongezien_tekenen(self):
+        oude = self.o.versie()
+        r = self.o.regels.first()
+        r.aantal += 1
+        r.save()
+        self.client.post(self.url, {'actie': 'tekenen', 'versie': oude, 'naam': 'Jan', 'akkoord': 'on',
+                                    'handtekening': self.HANDTEKENING})
+        self.o.refresh_from_db()
+        self.assertFalse(self.o.is_getekend)
+
+    def test_vereisten_en_weigeren(self):
+        self.teken(akkoord='')
+        self.teken(handtekening='')
+        self.o.refresh_from_db()
+        self.assertFalse(self.o.is_getekend)
+        self.client.post(self.url, {'actie': 'weigeren', 'versie': self.o.versie(), 'reden': 'Te duur'})
+        self.o.refresh_from_db()
+        self.assertEqual((self.o.status, self.o.klant_reactie), ('geweigerd', 'Te duur'))
+
+    def test_verlopen_ingetrokken_en_onbekend(self):
+        self.o.geldig_tot = timezone.localdate() - timedelta(days=1)
+        self.o.save()
+        self.assertContains(self.client.get(self.url), 'kan niet meer online ondertekend')
+        self.teken()
+        self.o.refresh_from_db()
+        self.assertFalse(self.o.is_getekend)
+        self.client.post(f'/offertes/{self.o.pk}/link/', {'actie': 'intrekken'})
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.get('/offerte/bestaat-niet/').status_code, 404)
+
+    def test_dupliceren_neemt_handtekening_niet_over(self):
+        self.teken()
+        self.client.post(f'/offertes/{self.o.pk}/dupliceer/')
+        kopie = Offerte.objects.filter(organisatie=self.sl).order_by('-pk').first()
+        self.assertNotEqual(kopie.pk, self.o.pk)
+        self.assertIsNone(kopie.teken_token)
+        self.assertFalse(kopie.is_getekend)
+
+    def test_andere_organisatie_kan_link_niet_maken(self):
+        self.login('eigenaar', self.af)
+        self.assertEqual(self.client.post(f'/offertes/{self.o.pk}/link/', {'actie': 'maak'}).status_code, 404)

@@ -11,7 +11,7 @@
       {% if o.opdracht %}<a href="{{ o.opdracht.get_absolute_url }}" class="btn btn-outline-primary"><i class="bi bi-briefcase"></i> Opdracht {{ o.opdracht.nummer }}</a>
       {% elif o.status != 'geweigerd' %}<form method="post" action="{% url 'offertes:omzetten' o.pk %}" data-bevestig="Offerte omzetten naar een bevestigde opdracht? Het materiaal wordt gereserveerd.">{% csrf_token %}
         <button class="btn btn-primary"><i class="bi bi-arrow-right-circle"></i> Omzetten naar opdracht</button></form>{% endif %}
-      <a href="{% url 'offertes:wijzig' o.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>
+      {% if not o.is_getekend %}<a href="{% url 'offertes:wijzig' o.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>{% endif %}
       <div class="dropdown"><button class="btn btn-dark dropdown-toggle" data-bs-toggle="dropdown">Status</button>
         <ul class="dropdown-menu dropdown-menu-end">
           {% for k, v in statussen %}{% if k != 'omgezet' %}<li><form method="post" action="{% url 'offertes:status' o.pk %}">{% csrf_token %}<input type="hidden" name="status" value="{{ k }}"><button class="dropdown-item {% if o.status == k %}active{% endif %}">{{ v }}</button></form></li>{% endif %}{% endfor %}
@@ -39,6 +39,39 @@
     {% if o.inleiding or o.opmerkingen %}<div class="card mt-3"><div class="card-body small">{% if o.inleiding %}<p>{{ o.inleiding|linebreaksbr }}</p>{% endif %}{{ o.opmerkingen|linebreaksbr }}</div></div>{% endif %}
   </div>
   <div class="col-xl-4">
+    <div class="card mb-3" id="online"><div class="card-header"><i class="bi bi-pen"></i> Online laten tekenen</div><div class="card-body">
+    {% if o.is_getekend %}
+      <div class="d-flex gap-3 align-items-center">
+        <div class="bg-white rounded p-1"><img src="{{ o.handtekening }}" alt="Handtekening" style="height:52px"></div>
+        <div class="small"><div class="fw-semibold text-success"><i class="bi bi-check-circle"></i> Ondertekend</div>
+          door <b>{{ o.getekend_naam }}</b>{% if o.getekend_email %} ({{ o.getekend_email }}){% endif %}<br>{{ o.getekend_op|date:"d/m/Y H:i" }}</div>
+      </div>
+      {% if o.klant_reactie %}<div class="small mt-2 p-2 rounded" style="background:var(--sl-surface-2)"><i class="bi bi-chat-left-text"></i> {{ o.klant_reactie|linebreaksbr }}</div>{% endif %}
+      {% if gewijzigd_na_tekenen %}<div class="small text-warning mt-2"><i class="bi bi-exclamation-triangle"></i> De offerte verschilt van de getekende versie. De getekende PDF blijft de geldende versie.</div>{% endif %}
+      <a href="{% url 'offertes:getekend_pdf' o.pk %}" target="_blank" class="btn btn-sm btn-dark mt-3"><i class="bi bi-filetype-pdf"></i> Getekende PDF</a>
+    {% elif o.status == 'geweigerd' and o.teken_token %}
+      <div class="small text-danger"><i class="bi bi-x-circle"></i> De klant heeft de offerte online geweigerd.</div>
+      {% if o.klant_reactie %}<div class="small mt-2 p-2 rounded" style="background:var(--sl-surface-2)">{{ o.klant_reactie|linebreaksbr }}</div>{% endif %}
+    {% elif o.teken_token %}
+      <div class="input-group input-group-sm mb-2">
+        <input class="form-control font-monospace" id="online-link" value="{{ online_link }}" readonly onclick="this.select()">
+        <button class="btn btn-dark" type="button" onclick="navigator.clipboard.writeText(document.getElementById('online-link').value).then(()=>{this.innerHTML='<i class=\'bi bi-check2\'></i>'})" title="Kopiëren"><i class="bi bi-clipboard"></i></button>
+        <a class="btn btn-dark" href="{{ online_link }}" target="_blank" title="Openen zoals de klant"><i class="bi bi-box-arrow-up-right"></i></a>
+      </div>
+      <div class="small text-muted mb-2">{% if o.bekeken_op %}<i class="bi bi-eye"></i> Door de klant geopend op {{ o.bekeken_op|date:"d/m/Y H:i" }}.{% else %}Nog niet geopend door de klant.{% endif %}
+        {% if not o.kan_getekend_worden %}<br><span class="text-warning">Tekenen kan nu niet: kijk de status en de geldigheid ({{ o.geldig_tot|date:"d/m/Y" }}) na.</span>{% endif %}</div>
+      {% if schrijfrechten.offertes %}<div class="d-flex gap-2 flex-wrap">
+        {% if mail_naar %}<form method="post" action="{% url 'offertes:link' o.pk %}">{% csrf_token %}<button name="actie" value="mail" class="btn btn-sm btn-primary"><i class="bi bi-envelope"></i> Mail naar {{ mail_naar }}</button></form>{% endif %}
+        <form method="post" action="{% url 'offertes:link' o.pk %}" data-bevestig="Link intrekken? De klant kan de offerte dan niet meer openen.">{% csrf_token %}<button name="actie" value="intrekken" class="btn btn-sm btn-dark text-danger">Link intrekken</button></form>
+      </div>{% endif %}
+    {% else %}
+      <p class="small text-muted">Stuur de klant een link: die bekijkt de offerte in de browser, downloadt de PDF en tekent meteen online. De offerte staat dan op <b>Aanvaard</b>.</p>
+      {% if schrijfrechten.offertes and o.kan_getekend_worden %}<div class="d-flex gap-2 flex-wrap">
+        <form method="post" action="{% url 'offertes:link' o.pk %}">{% csrf_token %}<button name="actie" value="maak" class="btn btn-sm btn-primary"><i class="bi bi-link-45deg"></i> Link maken</button></form>
+        {% if mail_naar %}<form method="post" action="{% url 'offertes:link' o.pk %}">{% csrf_token %}<button name="actie" value="mail" class="btn btn-sm btn-dark"><i class="bi bi-envelope"></i> Link mailen naar {{ mail_naar }}</button></form>{% endif %}
+      </div>{% elif not o.kan_getekend_worden %}<p class="small text-warning mb-0">Kan niet: de offerte is {{ o.get_status_display|lower }} of de geldigheid is voorbij.</p>{% endif %}
+    {% endif %}
+    </div></div>
     <div class="card mb-3"><div class="card-header"><i class="bi bi-calculator"></i> Totalen</div><div class="card-body">
       <dl class="dl-grid totalen" style="grid-template-columns: 1fr auto">
         {% for soort, bedrag in t.per_soort.items %}<dt>{{ soort }}</dt><dd class="text-end">{{ bedrag|euro }}</dd>{% endfor %}

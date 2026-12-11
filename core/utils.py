@@ -47,18 +47,28 @@ def _link_callback(uri, rel):
     return uri
 
 
-def pdf_response(template, context, bestandsnaam, request=None, download=False):
+def maak_pdf(template, context, request=None):
+    """Rendert een template naar PDF-bytes, of None bij een fout."""
     from xhtml2pdf import pisa
 
     html = render_to_string(template, context, request=request)
     buffer = io.BytesIO()
     resultaat = pisa.CreatePDF(html, dest=buffer, encoding='utf-8', link_callback=_link_callback)
-    if resultaat.err:
-        return HttpResponse('Fout bij het maken van de PDF.', status=500)
-    resp = HttpResponse(buffer.getvalue(), content_type='application/pdf')
+    return None if resultaat.err else buffer.getvalue()
+
+
+def pdf_bytes_response(inhoud, bestandsnaam, download=False):
+    resp = HttpResponse(inhoud, content_type='application/pdf')
     soort = 'attachment' if download else 'inline'
     resp['Content-Disposition'] = f'{soort}; filename="{bestandsnaam}"'
     return resp
+
+
+def pdf_response(template, context, bestandsnaam, request=None, download=False):
+    inhoud = maak_pdf(template, context, request)
+    if inhoud is None:
+        return HttpResponse('Fout bij het maken van de PDF.', status=500)
+    return pdf_bytes_response(inhoud, bestandsnaam, download)
 
 
 def qr_svg(data, schaal=8):

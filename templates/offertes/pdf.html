@@ -50,6 +50,10 @@
 </table></td></tr></table>
 <br><br>
 <table><tr><td width="50%" class="klein">{% if org.offerte_voorwaarden %}{{ org.offerte_voorwaarden|linebreaksbr }}{% endif %}</td>
-<td width="50%" class="kader">Voor akkoord (naam, datum, handtekening):<br><br><br><br></td></tr></table>
+<td width="50%" class="kader">{% if o.getekend_op %}Voor akkoord, online ondertekend:<br>
+  <img src="{{ o.handtekening }}" height="55"><br>
+  <b>{{ o.getekend_naam }}</b>{% if o.getekend_email %} ({{ o.getekend_email }}){% endif %}<br>
+  <span class="klein">{{ o.getekend_op|date:"d/m/Y H:i" }}{% if o.getekend_ip %} · IP {{ o.getekend_ip }}{% endif %} · versie {{ o.getekende_versie|slice:":12" }}</span>
+  {% else %}Voor akkoord (naam, datum, handtekening):<br><br><br><br>{% endif %}</td></tr></table>
 <div id="voet" class="klein" style="text-align:center">{{ org.naam }}{% if org.ondernemingsnummer %} · BTW {{ org.ondernemingsnummer }}{% endif %}{% if org.iban %} · IBAN {{ org.iban }}{% endif %} · pagina <pdf:pagenumber> / <pdf:pagecount></div>
 </body></html>
