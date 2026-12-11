@@ -1256,3 +1256,170 @@ class KistBladEnPdfTest(Basis):
         self.assertIn(inst.accent_donker, html)
         self.assertIn('S&amp;L Productions', html)
         self.assertEqual(self.client.get(f'/offertes/{o.pk}/pdf/').status_code, 200)
+
+
+class SjabloonTest(Basis):
+    def setUp(self):
+        from personeel.models import Functie
+        from planning.models import Sjabloon
+        self.login('eigenaar', self.sl)
+        self.xlr = Artikel.objects.get(organisatie=self.sl, naam__startswith='XLR')
+        self.functie = Functie.objects.filter(organisatie=self.sl).first()
+        self.client.post('/planning/sjablonen/nieuw/', {'naam': 'Klein feest', 'actief': 'on'})
+        self.s = Sjabloon.objects.get(organisatie=self.sl, naam='Klein feest')
+        self.client.post(f'/planning/sjablonen/{self.s.pk}/', {'artikel': self.xlr.pk, 'aantal': 4})
+        self.client.post(f'/planning/sjablonen/{self.s.pk}/', {'functie': self.functie.pk, 'aantal': 2})
+
+    def test_sjabloon_toepassen(self):
+        self.assertEqual(self.s.samenvatting, f'4 × {self.xlr}, 2 × {self.functie}')
+        o = Opdracht.objects.get(titel='Verhuur verjaardagsfeest')
+        voor = sum(r.aantal for r in o.reserveringen.filter(artikel=self.xlr))
+        n_crew = o.toewijzingen.count()
+        self.client.post(f'/planning/opdrachten/{o.pk}/sjabloon/', {'sjabloon': self.s.pk})
+        self.assertEqual(sum(r.aantal for r in o.reserveringen.filter(artikel=self.xlr)), voor + 4)
+        self.assertEqual(o.toewijzingen.filter(medewerker__isnull=True, functie=self.functie).count() - 0,
+                         o.toewijzingen.count() - n_crew)
+        self.assertEqual(o.toewijzingen.count() - n_crew, 2)
+
+    def test_nieuwe_opdracht_met_sjabloon_en_bewaren_als_sjabloon(self):
+        from planning.models import Sjabloon
+        klant = Klant.objects.filter(organisatie=self.sl).first()
+        start = timezone.localtime() + timedelta(days=200)
+        r = self.client.post('/planning/opdrachten/nieuw/', {
+            'titel': 'Feest met sjabloon', 'klant': klant.pk, 'type': 'crew', 'status': 'optie',
+            'opbouw_start': start.strftime('%Y-%m-%dT%H:%M'),
+            'afbraak_einde': (start + timedelta(hours=10)).strftime('%Y-%m-%dT%H:%M'),
+            'facturatie': 'te_factureren', 'sjabloon': self.s.pk})
+        o = Opdracht.objects.get(titel='Feest met sjabloon')
+        self.assertRedirects(r, o.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(o.reserveringen.get(artikel=self.xlr).aantal, 4)
+        self.assertEqual(o.toewijzingen.count(), 2)
+        self.client.post(f'/planning/opdrachten/{o.pk}/als-sjabloon/', {'naam': 'Kopie'})
+        kopie = Sjabloon.objects.get(organisatie=self.sl, naam='Kopie')
+        self.assertEqual(kopie.samenvatting, self.s.samenvatting)
+        self.assertEqual(self.client.get('/planning/sjablonen/').status_code, 200)
+        self.assertEqual(self.client.get(o.get_absolute_url()).status_code, 200)
+
+
+class MeldingTest(Basis):
+    def setUp(self):
+        from django.test import override_settings
+        from personeel.models import Medewerker
+        self.instelling = override_settings(EMAIL_HOST='smtp.test', DAGOVERZICHT_AUTOMATISCH=False)
+        self.instelling.enable()
+        self.addCleanup(self.instelling.disable)
+        self.login('eigenaar', self.sl)
+        self.o = Opdracht.objects.get(titel='Verhuur verjaardagsfeest')
+        self.o.status = 'optie'
+        self.o.save()
+        self.tom = Medewerker.objects.get(organisatie=self.sl, voornaam='Tom')
+        self.tom.email = 'tom@example.com'
+        self.tom.save()
+        self.nina = Medewerker.objects.get(organisatie=self.sl, voornaam='Nina')
+        self.nina.email = 'nina@example.com'
+        self.nina.save()
+
+    def crew(self, medewerker, pk=None, **extra):
+        url = f'/planning/opdrachten/{self.o.pk}/crew/{pk}/' if pk else f'/planning/opdrachten/{self.o.pk}/crew/nieuw/'
+        data = {'medewerker': medewerker.pk, 'start': timezone.localtime(self.o.opbouw_start).strftime('%Y-%m-%dT%H:%M'),
+                'einde': timezone.localtime(self.o.afbraak_einde).strftime('%Y-%m-%dT%H:%M'),
+                'negeer_conflict': 'on', **extra}
+        return self.client.post(url, data)
+
+    def test_crew_inplannen_wisselen_en_status(self):
+        from django.core import mail
+        from planning.models import CrewToewijzing
+        self.crew(self.tom)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('Ingepland', mail.outbox[0].subject)
+        self.assertEqual(mail.outbox[0].to, ['tom@example.com'])
+        self.assertIn('OPTIE', mail.outbox[0].body)
+        t = CrewToewijzing.objects.get(opdracht=self.o, medewerker=self.tom)
+        mail.outbox.clear()
+        self.crew(self.nina, pk=t.pk)  # Tom wordt vervangen door Nina
+        onderwerpen = sorted(m.subject.split(':')[0] for m in mail.outbox)
+        self.assertEqual(onderwerpen, ['Ingepland', 'Niet meer ingepland'])
+        mail.outbox.clear()
+        self.client.post(f'/planning/opdrachten/{self.o.pk}/status/', {'status': 'bevestigd'})
+        self.assertEqual([m.to for m in mail.outbox if m.subject.startswith('Bevestigd')], [['nina@example.com']])
+        mail.outbox.clear()
+        self.client.post(f'/planning/crew/{t.pk}/verwijder/')
+        self.assertTrue(mail.outbox[0].subject.startswith('Niet meer ingepland'))
+
+    def test_uitgeschakeld(self):
+        from django.core import mail
+        from instellingen.models import Instellingen
+        inst = Instellingen.voor(self.sl)
+        inst.mail_crew = False
+        inst.save()
+        self.crew(self.tom)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_dagoverzicht(self):
+        from django.core import mail
+        from core.meldingen import _claim_vandaag, dagoverzicht, ontvangers_dagoverzicht
+        from instellingen.models import Instellingen
+        eigenaar = Gebruiker.objects.get(username='eigenaar')
+        eigenaar.email = 'baas@example.com'
+        eigenaar.save()
+        self.assertIn('baas@example.com', ontvangers_dagoverzicht(self.sl))
+        self.assertTrue(dagoverzicht(self.sl, 'https://rental.test'))
+        self.assertIn('AANDACHTSPUNTEN', mail.outbox[0].body)
+        self.assertIn('https://rental.test/', mail.outbox[0].body)
+        inst = Instellingen.voor(self.sl)
+        self.assertTrue(_claim_vandaag(inst))
+        self.assertFalse(_claim_vandaag(inst))  # maar één keer per dag
+        inst.dagoverzicht_aan = 'a@example.com, b@example.com'
+        inst.save()
+        self.assertEqual(ontvangers_dagoverzicht(self.sl, inst), ['a@example.com', 'b@example.com'])
+
+    def test_getekende_offerte_naar_klant(self):
+        from django.core import mail
+        from django.test import Client
+        o = Offerte.objects.filter(organisatie=self.sl, status__in=['concept', 'verzonden']).first()
+        o.geldig_tot = timezone.localdate() + timedelta(days=10)
+        o.save()
+        self.client.post(f'/offertes/{o.pk}/link/', {'actie': 'maak'})
+        o.refresh_from_db()
+        mail.outbox.clear()
+        Client().post(f'/offerte/{o.teken_token}/', {
+            'actie': 'tekenen', 'versie': o.versie(), 'naam': 'Jan Klant', 'email': 'jan@example.com', 'akkoord': 'on',
+            'handtekening': OnlineTekenenTest.HANDTEKENING})
+        kopie = [m for m in mail.outbox if m.to == ['jan@example.com']]
+        self.assertEqual(len(kopie), 1)
+        self.assertEqual(kopie[0].attachments[0][2], 'application/pdf')
+
+
+class AgendaTest(Basis):
+    def test_eigen_agenda_van_freelancer(self):
+        from personeel.models import Medewerker
+        self.login('freelancer', self.sl)
+        self.client.post('/planning/agenda-link/', {'doel': 'mijn', 'actie': 'maak'})
+        m = Medewerker.objects.get(organisatie=self.sl, gebruiker__username='freelancer')
+        self.assertTrue(m.agenda_token)
+        r = self.client.get(f'/agenda/{m.agenda_token}.ics')
+        self.assertEqual(r['Content-Type'], 'text/calendar; charset=utf-8')
+        inhoud = r.content.decode()
+        self.assertTrue(inhoud.startswith('BEGIN:VCALENDAR'))
+        t = m.toewijzingen.exclude(opdracht__status='geannuleerd').first()
+        if t:
+            self.assertIn(f'UID:crew-{t.pk}@', inhoud)
+        self.assertTrue(all(len(regel.encode()) <= 75 for regel in inhoud.split('\r\n')))
+        # een freelancer mag geen link voor alle opdrachten van een ander maken
+        andere = Medewerker.objects.filter(organisatie=self.sl).exclude(pk=m.pk).first()
+        self.assertEqual(self.client.post('/planning/agenda-link/', {'doel': 'medewerker', 'pk': andere.pk}).status_code,
+                         403)
+        oud = m.agenda_token
+        self.client.post('/planning/agenda-link/', {'doel': 'mijn', 'actie': 'intrekken'})
+        self.assertEqual(self.client.get(f'/agenda/{oud}.ics').status_code, 404)
+
+    def test_volledige_planning(self):
+        from accounts.models import Lidmaatschap
+        self.login('eigenaar', self.sl)
+        self.client.post('/planning/agenda-link/', {'doel': 'alles', 'actie': 'maak'})
+        lid = Lidmaatschap.objects.get(organisatie=self.sl, gebruiker__username='eigenaar')
+        inhoud = self.client.get(f'/agenda/{lid.agenda_token}.ics').content.decode()
+        o = Opdracht.objects.get(titel='Brouwerijfeesten 2026')
+        self.assertIn(f'UID:opdracht-{o.pk}@', inhoud)
+        self.assertContains(self.client.get('/planning/'), lid.agenda_token)
+        self.assertEqual(self.client.get('/agenda/onbestaande-sleutel-123456789.ics').status_code, 404)

@@ -164,6 +164,7 @@ def offerte_online(request, token):
                     o.getekend_pdf = maak_pdf('offertes/pdf.html', _pdf_context(o))
                     o.save()
                 _meld_medewerker(request, o, 'ondertekend')
+                _kopie_naar_klant(o)
                 return redirect('offerte_online', token=token)
     elif o.bekeken_op is None and not request.user.is_authenticated:
         o.bekeken_op = timezone.now()
@@ -189,6 +190,22 @@ def offerte_online_pdf(request, token):
 def _instellingen(o):
     from instellingen.models import Instellingen
     return Instellingen.voor(o.organisatie)
+
+
+def _kopie_naar_klant(o):
+    """Stuurt de klant een kopie van de getekende offerte (PDF)."""
+    from core.meldingen import mail
+    if not (_instellingen(o).mail_offerte_klant and o.getekend_pdf):
+        return False
+    aan = o.getekend_email or _ontvanger(o)
+    org = o.organisatie
+    tekst = (f'Beste {o.getekend_naam},\n\nBedankt voor uw akkoord. In bijlage vindt u de door u ondertekende '
+             f'offerte {o.nummer} "{o.titel}" (getekend op {timezone.localtime(o.getekend_op):%d/%m/%Y om %H:%M}).'
+             f'\n\nMet vriendelijke groeten,\n{org.naam}\n{org.telefoon}\n')
+    antwoord = getattr(o.opgemaakt_door, 'email', None) or org.email or None
+    return mail(f'Getekende offerte {o.nummer} – {org.naam}', tekst, aan,
+                bijlagen=[(f'Offerte_{o.nummer}_getekend.pdf', bytes(o.getekend_pdf), 'application/pdf')],
+                antwoord_aan=antwoord)
 
 
 def _meld_medewerker(request, o, wat):

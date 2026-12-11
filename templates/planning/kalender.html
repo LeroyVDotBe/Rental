@@ -12,6 +12,7 @@
   <span><span class="badge fc-opbouw" style="background:#2fbf71">&nbsp;&nbsp;</span> Opbouw / afbraak</span>
 </div>
 <div class="card"><div class="card-body p-2 p-md-3"><div id="kalender"></div></div></div>
+{% if kan_abonneren %}<div style="max-width:640px">{% include 'planning/_agenda_link.html' with doel='alles' titel='Volledige planning in je agenda' uitleg='Alle opdrachten van deze organisatie (van opbouw tot afbraak) in je eigen agenda. Opties staan als voorlopig.' %}</div>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>

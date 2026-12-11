@@ -19,6 +19,7 @@
     {% if m.rijbewijs %}<dt>Rijbewijs</dt><dd>{{ m.rijbewijs }}</dd>{% endif %}
     <dt>Login</dt><dd>{{ m.gebruiker|default:"Geen" }}</dd>
   </dl>{% if m.notities %}<p class="small mt-3 mb-0">{{ m.notities|linebreaksbr }}</p>{% endif %}</div></div>
+  {% if toon_agenda %}{% include 'planning/_agenda_link.html' with doel='medewerker' pk=m.pk titel='Agenda-abonnement' uitleg='Een link waarmee deze medewerker zijn of haar inplanningen in de eigen agenda krijgt, ook zonder account. Kopieer de link en stuur hem door.' %}{% endif %}
   <div class="card mt-3"><div class="card-header"><i class="bi bi-calendar-x"></i> Afwezigheden</div><ul class="list-group list-group-flush small">
     {% for a in afwezigheden %}<li class="list-group-item d-flex">{{ a.start|date:"d/m/Y" }} – {{ a.einde|date:"d/m/Y" }} · {{ a.get_reden_display }}
       <form method="post" action="{% url 'personeel:afwezigheid_verwijder' a.pk %}" class="ms-auto" data-bevestig="Afwezigheid verwijderen?">{% csrf_token %}<button class="btn btn-sm btn-dark py-0"><i class="bi bi-x"></i></button></form></li>

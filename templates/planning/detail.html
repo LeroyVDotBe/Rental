@@ -23,6 +23,7 @@
           <button class="dropdown-item {% if o.status == k %}active{% endif %}">{{ v }}</button></form></li>{% endfor %}
         <li><hr class="dropdown-divider"></li>
         <li><form method="post" action="{% url 'planning:opdracht_kopieer' o.pk %}">{% csrf_token %}<button class="dropdown-item"><i class="bi bi-copy"></i> Kopiëren</button></form></li>
+        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#alsSjabloon"><i class="bi bi-collection"></i> Bewaren als sjabloon</button></li>
         <li><a class="dropdown-item text-danger" href="{% url 'planning:opdracht_verwijder' o.pk %}"><i class="bi bi-trash3"></i> Verwijderen</a></li>
       </ul>
     </div>
@@ -92,6 +93,11 @@
             <input type="checkbox" class="form-check-input" name="tekort_extern" id="id_tekort_extern">
             <label class="form-check-label small" for="id_tekort_extern">Tekort van <strong id="tekort-aantal"></strong> extern inhuren (komt op de <a href="{% url 'planning:inhuur' %}">inhuurlijst</a>)</label></div></div>
         </form>
+        {% if sjablonen %}
+        <form method="post" action="{% url 'planning:sjabloon_toepassen' o.pk %}" class="d-flex gap-2 mt-2">{% csrf_token %}
+          <select name="sjabloon" class="form-select form-select-sm"><option value="">Sjabloon toepassen…</option>{% for sj in sjablonen %}<option value="{{ sj.pk }}">{{ sj.naam }}</option>{% endfor %}</select>
+          <button class="btn btn-sm btn-dark text-nowrap"><i class="bi bi-collection"></i> Toepassen</button></form>
+        {% endif %}
       </div>
       {% endif %}
       <div class="table-responsive"><table class="table table-hover">
@@ -143,6 +149,14 @@
       </table></div></div>
   </div>
 </div>
+{% if kan_schrijven %}
+<div class="modal fade" id="alsSjabloon" tabindex="-1"><div class="modal-dialog"><form method="post" action="{% url 'planning:sjabloon_van_opdracht' o.pk %}" class="modal-content">{% csrf_token %}
+  <div class="modal-header"><h5 class="modal-title">Bewaren als sjabloon</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><label class="form-label">Naam</label><input class="form-control" name="naam" maxlength="100" required placeholder="Bv. Klein feest met DJ-set">
+    <div class="form-text">Het materiaal en de crewfuncties van deze opdracht worden bewaard, zonder namen of data.</div></div>
+  <div class="modal-footer"><button class="btn btn-primary">Bewaren</button></div>
+</form></div></div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

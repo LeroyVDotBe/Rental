@@ -39,6 +39,10 @@ def medewerker_detail(request, pk):
         'verleden': m.toewijzingen.filter(einde__lt=nu).select_related('opdracht', 'functie').order_by('-start')[:20],
         'afwezigheden': m.afwezigheden.filter(einde__gte=timezone.localdate()),
     }
+    if mag(request.rol, 'personeel', True):
+        from planning.agenda import feed_links
+        ctx['agenda_url'], ctx['agenda_webcal'] = feed_links(request, m.agenda_token)
+        ctx['toon_agenda'] = True
     return render(request, 'personeel/detail.html', ctx)
 
 

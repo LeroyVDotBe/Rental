@@ -33,6 +33,7 @@
     <div class="sl-sectie">Planning</div>
     <a href="{% url 'planning:kalender' %}" class="{% if p == '/planning/' %}actief{% endif %}"><i class="bi bi-calendar3"></i>Kalender</a>
     <a href="{% url 'planning:lijst' %}" class="{% if '/planning/opdrachten' in p %}actief{% endif %}"><i class="bi bi-briefcase"></i>Opdrachten</a>
+    {% if schrijfrechten.planning %}<a href="{% url 'planning:sjablonen' %}" class="{% if '/planning/sjablonen' in p %}actief{% endif %}"><i class="bi bi-collection"></i>Sjablonen</a>{% endif %}
     {% if not alleen_eigen and rechten.magazijn %}<a href="{% url 'planning:inhuur' %}" class="{% if '/planning/inhuur' in p %}actief{% endif %}"><i class="bi bi-truck"></i>Externe inhuur</a>{% endif %}
     {% endif %}
     {% if rechten.offertes %}

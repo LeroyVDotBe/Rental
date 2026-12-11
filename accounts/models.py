@@ -167,6 +167,7 @@ class Lidmaatschap(models.Model):
     rol = models.ForeignKey(Rol, on_delete=models.PROTECT, related_name='leden')
     actief = models.BooleanField(default=True)
     aangemaakt = models.DateTimeField(auto_now_add=True, null=True)
+    agenda_token = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
 
     class Meta:
         unique_together = ('gebruiker', 'organisatie')

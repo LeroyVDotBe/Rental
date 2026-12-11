@@ -12,14 +12,17 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from accounts.rollen import alleen_eigen, mag
+from core import meldingen
 from core.mixins import OrgCreateView, OrgDeleteView, OrgListView, OrgUpdateView, module_vereist
 from core.utils import veilige_volgende, volgend_nummer
 from instellingen.models import Instellingen
 from inventaris.models import Artikel
 
 from .beschikbaarheid import beschikbaar, controleer_opdracht
-from .forms import CrewForm, InhuurForm, OpdrachtForm, ReserveringForm
-from .models import ACTIEVE_STATUSSEN, CrewToewijzing, Opdracht, Reservering
+from .forms import (CrewForm, InhuurForm, OpdrachtForm, ReserveringForm, SjabloonCrewForm, SjabloonForm,
+                    SjabloonMateriaalForm)
+from .models import (ACTIEVE_STATUSSEN, CrewToewijzing, Opdracht, Reservering, Sjabloon, SjabloonCrew,
+                     SjabloonMateriaal)
 
 STATUS_KLEUR = {'optie': '#d4a017', 'bevestigd': '#2fbf71', 'lopend': '#2b9fd6',
                 'afgerond': '#6c757d', 'geannuleerd': '#a33'}
@@ -44,7 +47,13 @@ def _check_tekorten(request, opdracht):
 
 @module_vereist('planning')
 def kalender(request):
-    return render(request, 'planning/kalender.html')
+    from accounts.models import Lidmaatschap
+
+    from .agenda import feed_links
+    lid = Lidmaatschap.objects.filter(organisatie=request.organisatie, gebruiker=request.user).first()
+    url, webcal = feed_links(request, lid.agenda_token if lid else None)
+    return render(request, 'planning/kalender.html', {'agenda_url': url, 'agenda_webcal': webcal,
+                                                      'kan_abonneren': lid is not None})
 
 
 @module_vereist('planning')
@@ -150,6 +159,8 @@ def opdracht_detail(request, pk):
         'kan_bonnen': mag(request.rol, 'uitleverbonnen', True),
         'offerte': getattr(o, 'offerte', None) if not freelancer else None,
         'toon_kost': mag(request.rol, 'prijzen'),
+        'sjablonen': Sjabloon.objects.filter(organisatie=request.organisatie, actief=True)
+        if mag(request.rol, 'planning', True) else [],
     }
     return render(request, 'planning/detail.html', ctx)
 
@@ -181,7 +192,11 @@ class OpdrachtNieuw(OrgCreateView):
     def form_valid(self, form):
         form.instance.nummer = volgend_nummer(Opdracht, self.request.organisatie,
                                               self.request.organisatie.prefix_opdracht)
-        return super().form_valid(form)
+        resp = super().form_valid(form)
+        sjabloon = form.cleaned_data.get('sjabloon')
+        if sjabloon:
+            _sjabloon_toepassen(self.request, self.object, sjabloon)
+        return resp
 
 
 class OpdrachtWijzig(OrgUpdateView):
@@ -238,6 +253,9 @@ def opdracht_status(request, pk):
             messages.error(request, 'Status niet gewijzigd: los eerst de overboekingen op.')
             return redirect(o)
     messages.success(request, f'Status gewijzigd naar {o.get_status_display()}.')
+    n = meldingen.opdracht_status_gemeld(request, o, oud)
+    if n:
+        messages.info(request, f'{n} crewlid/crewleden kregen een mail.')
     return redirect(o)
 
 
@@ -397,16 +415,37 @@ def crew_form(request, opdracht_pk, pk=None):
     form = CrewForm(request.POST or None, instance=t, organisatie=request.organisatie, opdracht=o)
     if not mag(request.rol, 'prijzen', True):
         form.fields.pop('dagprijs', None)
+    oud = (t.medewerker, t.start, t.einde, t.functie_id) if t else (None, None, None, None)
     if request.method == 'POST' and form.is_valid():
         t = form.save(commit=False)
         t.opdracht = o
         t.save()
         messages.success(request, f'Crew opgeslagen: {t}.')
+        _meld_crew(request, t, oud)
         if 'nog_een' in request.POST:
             return redirect('planning:crew_nieuw', opdracht_pk=o.pk)
         return redirect(reverse('planning:opdracht_detail', args=[o.pk]) + '#crew')
     return render(request, 'core/form.html', {'form': form, 'titel': f'Crew – {o}', 'nog_een': not pk,
                                               'annuleer_url': o.get_absolute_url()})
+
+
+def _meld_crew(request, t, oud):
+    """Mailt wie nieuw ingepland, verplaatst of uitgepland werd."""
+    oude_m, oude_start, oude_einde, oude_functie = oud
+    gemaild = []
+    if oude_m and oude_m != t.medewerker:
+        uit = CrewToewijzing(opdracht=t.opdracht, medewerker=oude_m, functie_id=oude_functie, start=oude_start,
+                             einde=oude_einde)
+        if meldingen.crew_gemeld(request, uit, 'uitgepland'):
+            gemaild.append(str(oude_m))
+    if t.medewerker and t.medewerker != oude_m:
+        if meldingen.crew_gemeld(request, t, 'ingepland'):
+            gemaild.append(str(t.medewerker))
+    elif t.medewerker and (t.start, t.einde, t.functie_id) != (oude_start, oude_einde, oude_functie):
+        if meldingen.crew_gemeld(request, t, 'gewijzigd'):
+            gemaild.append(str(t.medewerker))
+    if gemaild:
+        messages.info(request, f'Mail verstuurd naar {", ".join(gemaild)}.')
 
 
 @module_vereist('planning', schrijven=True)
@@ -415,6 +454,8 @@ def crew_verwijder(request, pk):
     t = get_object_or_404(CrewToewijzing, pk=pk, opdracht__organisatie=request.organisatie)
     t.delete()
     messages.success(request, 'Crewlid verwijderd van de opdracht.')
+    if meldingen.crew_gemeld(request, t, 'uitgepland'):
+        messages.info(request, f'{t.medewerker} kreeg een mail.')
     return redirect(reverse('planning:opdracht_detail', args=[t.opdracht_id]) + '#crew')
 
 
@@ -428,6 +469,7 @@ def crew_bevestig(request, pk):
     t.bevestigd = True
     t.save(update_fields=['bevestigd'])
     messages.success(request, 'Inplanning bevestigd.')
+    meldingen.crew_bevestigd(request, t)
     return redirect(veilige_volgende(request, t.opdracht.get_absolute_url()))
 
 
@@ -439,4 +481,143 @@ def mijn_planning(request):
     if m:
         toewijzingen = m.toewijzingen.filter(einde__gte=timezone.now() - timedelta(days=1)).exclude(
             opdracht__status='geannuleerd').select_related('opdracht', 'opdracht__klant', 'functie')
-    return render(request, 'planning/mijn_planning.html', {'medewerker': m, 'toewijzingen': toewijzingen})
+    from .agenda import feed_links
+    url, webcal = feed_links(request, m.agenda_token if m else None)
+    return render(request, 'planning/mijn_planning.html', {'medewerker': m, 'toewijzingen': toewijzingen,
+                                                           'agenda_url': url, 'agenda_webcal': webcal})
+
+
+# ---------------------------------------------------------------- projectsjablonen
+
+def _sjabloon_toepassen(request, o, sjabloon):
+    from .sjablonen import pas_toe
+    with transaction.atomic():
+        stuks, posities = pas_toe(o, sjabloon)
+        tekorten = controleer_opdracht(o)
+        blokkeer = Instellingen.voor(request.organisatie).blokkeer_tekort
+        if tekorten and blokkeer:
+            transaction.set_rollback(True)
+    for r, vrij in tekorten:
+        (messages.error if blokkeer else messages.warning)(
+            request, f'Overboeking: {r.aantal_eigen} × {r.artikel} uit eigen voorraad nodig, maar slechts {vrij} '
+                     f'beschikbaar.')
+    if tekorten and blokkeer:
+        messages.error(request, f'Sjabloon "{sjabloon}" werd niet toegepast: los eerst de tekorten op of huur extern in.')
+        return False
+    messages.success(request, f'Sjabloon "{sjabloon}" toegepast: {stuks} stuk(s) materiaal en {posities} open '
+                              f'crewpositie(s).')
+    return True
+
+
+@module_vereist('planning', schrijven=True)
+@require_POST
+def sjabloon_toepassen(request, pk):
+    o = get_object_or_404(Opdracht, pk=pk, organisatie=request.organisatie)
+    sjabloon = Sjabloon.objects.filter(organisatie=request.organisatie, pk=request.POST.get('sjabloon')).first()
+    if sjabloon is None:
+        messages.error(request, 'Kies een sjabloon.')
+    else:
+        _sjabloon_toepassen(request, o, sjabloon)
+    return redirect(reverse('planning:opdracht_detail', args=[o.pk]) + '#materiaal')
+
+
+@module_vereist('planning', schrijven=True)
+@require_POST
+def sjabloon_van_opdracht(request, pk):
+    from .sjablonen import van_opdracht
+    o = get_object_or_404(Opdracht, pk=pk, organisatie=request.organisatie)
+    naam = request.POST.get('naam', '').strip()[:100]
+    if not naam:
+        messages.error(request, 'Geef het sjabloon een naam.')
+        return redirect(o)
+    if Sjabloon.objects.filter(organisatie=request.organisatie, naam__iexact=naam).exists():
+        messages.error(request, f'Er bestaat al een sjabloon "{naam}".')
+        return redirect(o)
+    s = van_opdracht(o, naam)
+    messages.success(request, f'Sjabloon "{s}" bewaard. Kijk het na en pas aan waar nodig.')
+    return redirect(s)
+
+
+class SjabloonLijst(OrgListView):
+    module = 'planning'
+    model = Sjabloon
+    template_name = 'planning/sjabloon_lijst.html'
+    search_fields = ('naam', 'omschrijving')
+
+    def get_queryset(self):
+        return super().get_queryset().prefetch_related('materiaal', 'materiaal__artikel', 'crew', 'crew__functie')
+
+
+class SjabloonNieuw(OrgCreateView):
+    module = 'planning'
+    schrijven = True
+    model = Sjabloon
+    form_class = SjabloonForm
+    titel = 'Nieuw projectsjabloon'
+    nog_een_knop = False
+    annuleer_url = reverse_lazy('planning:sjablonen')
+
+
+class SjabloonWijzig(OrgUpdateView):
+    module = 'planning'
+    schrijven = True
+    model = Sjabloon
+    form_class = SjabloonForm
+    titel = 'Sjabloon wijzigen'
+
+
+class SjabloonVerwijder(OrgDeleteView):
+    module = 'planning'
+    model = Sjabloon
+    success_url = reverse_lazy('planning:sjablonen')
+
+
+@module_vereist('planning')
+def sjabloon_detail(request, pk):
+    s = get_object_or_404(Sjabloon, pk=pk, organisatie=request.organisatie)
+    kan_schrijven = mag(request.rol, 'planning', True)
+    org = request.organisatie
+    mform = SjabloonMateriaalForm(request.POST if 'artikel' in request.POST else None, organisatie=org)
+    cform = SjabloonCrewForm(request.POST if 'functie' in request.POST else None, organisatie=org)
+    if request.method == 'POST':
+        if not kan_schrijven:
+            raise PermissionDenied
+        soort = request.POST.get('soort')
+        model = {'materiaal': SjabloonMateriaal, 'crew': SjabloonCrew}.get(soort)
+        if model and 'verwijder' in request.POST:
+            model.objects.filter(sjabloon=s, pk=request.POST.get('verwijder')).delete()
+            messages.success(request, 'Verwijderd uit het sjabloon.')
+        elif model and 'wijzig' in request.POST:
+            regel = model.objects.filter(sjabloon=s, pk=request.POST.get('wijzig')).first()
+            try:
+                nieuw = int(request.POST.get('aantal', ''))
+            except ValueError:
+                nieuw = -1
+            if regel is None or nieuw < 0:
+                messages.error(request, 'Ongeldig aantal.')
+            elif nieuw == 0:
+                regel.delete()
+            else:
+                regel.aantal = nieuw
+                regel.save(update_fields=['aantal'])
+        elif mform.is_bound and mform.is_valid():
+            m, nieuw = SjabloonMateriaal.objects.get_or_create(sjabloon=s, artikel=mform.cleaned_data['artikel'],
+                                                               defaults={'aantal': mform.cleaned_data['aantal']})
+            if not nieuw:
+                m.aantal += mform.cleaned_data['aantal']
+                m.save(update_fields=['aantal'])
+            messages.success(request, f'{mform.cleaned_data["aantal"]} × {m.artikel} toegevoegd.')
+        elif cform.is_bound and cform.is_valid():
+            c, nieuw = SjabloonCrew.objects.get_or_create(sjabloon=s, functie=cform.cleaned_data['functie'],
+                                                          defaults={'aantal': cform.cleaned_data['aantal']})
+            if not nieuw:
+                c.aantal += cform.cleaned_data['aantal']
+                c.save(update_fields=['aantal'])
+            messages.success(request, f'{cform.cleaned_data["aantal"]} × {c.functie} toegevoegd.')
+        else:
+            messages.error(request, 'Kies een artikel of functie en een geldig aantal.')
+        return redirect(s)
+    return render(request, 'planning/sjabloon_detail.html', {
+        's': s, 'materiaal': s.materiaal.select_related('artikel', 'artikel__categorie'),
+        'crew': s.crew.select_related('functie'), 'mform': mform, 'cform': cform, 'kan_schrijven': kan_schrijven,
+    })

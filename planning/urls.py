@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import agenda, views
 
 app_name = 'planning'
 
@@ -9,6 +9,7 @@ urlpatterns = [
     path('kalender.json', views.kalender_json, name='kalender_json'),
     path('beschikbaar.json', views.beschikbaar_json, name='beschikbaar_json'),
     path('mijn/', views.mijn_planning, name='mijn'),
+    path('agenda-link/', agenda.agenda_link, name='agenda_link'),
     path('inhuur/', views.inhuur_lijst, name='inhuur'),
     path('inhuur/<int:pk>/', views.inhuur_wijzig, name='inhuur_wijzig'),
     path('opdrachten/', views.OpdrachtLijst.as_view(), name='lijst'),
@@ -25,4 +26,11 @@ urlpatterns = [
     path('opdrachten/<int:opdracht_pk>/crew/<int:pk>/', views.crew_form, name='crew_wijzig'),
     path('crew/<int:pk>/verwijder/', views.crew_verwijder, name='crew_verwijder'),
     path('crew/<int:pk>/bevestig/', views.crew_bevestig, name='crew_bevestig'),
+    path('opdrachten/<int:pk>/sjabloon/', views.sjabloon_toepassen, name='sjabloon_toepassen'),
+    path('opdrachten/<int:pk>/als-sjabloon/', views.sjabloon_van_opdracht, name='sjabloon_van_opdracht'),
+    path('sjablonen/', views.SjabloonLijst.as_view(), name='sjablonen'),
+    path('sjablonen/nieuw/', views.SjabloonNieuw.as_view(), name='sjabloon_nieuw'),
+    path('sjablonen/<int:pk>/', views.sjabloon_detail, name='sjabloon_detail'),
+    path('sjablonen/<int:pk>/wijzig/', views.SjabloonWijzig.as_view(), name='sjabloon_wijzig'),
+    path('sjablonen/<int:pk>/verwijder/', views.SjabloonVerwijder.as_view(), name='sjabloon_verwijder'),
 ]

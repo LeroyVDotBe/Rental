@@ -62,6 +62,25 @@ class Instellingen(models.Model):
     uitlever_dagen = models.PositiveIntegerField('Magazijn: "nog uit te leveren" standaard ... dagen vooruit',
                                                  default=14)
 
+    # e-mailmeldingen (enkel als er een mailserver ingesteld is)
+    mail_crew = models.BooleanField(
+        'Crew mailen bij inplannen, wijzigen en annuleren', default=True,
+        help_text='Een medewerker met een e-mailadres krijgt een mail als hij of zij ingepland, verplaatst of '
+                  'uitgepland wordt, en als de opdracht bevestigd of geannuleerd wordt. De projectleider krijgt een '
+                  'mail als iemand zijn inplanning bevestigt.')
+    mail_offerte_klant = models.BooleanField(
+        'Getekende offerte naar de klant mailen', default=True,
+        help_text='Na het online tekenen krijgt de klant een kopie van de getekende offerte (PDF).')
+    mail_dagoverzicht = models.BooleanField(
+        'Dagelijks overzicht mailen', default=True,
+        help_text='Elke ochtend een mail met wat aandacht vraagt: vervallen keuringen, open crewposities, '
+                  'materiaal dat te laat terug is, in te huren materiaal, ... en de opdrachten van vandaag en '
+                  'morgen. Er wordt niets gestuurd als er niets te melden is.')
+    dagoverzicht_aan = models.CharField(
+        'Dagoverzicht naar', max_length=500, blank=True,
+        help_text="E-mailadressen, gescheiden door komma's. Leeg = de eigenaars en beheerders.")
+    laatste_dagoverzicht = models.DateField(null=True, blank=True, editable=False)
+
     # beveiliging
     tweestap_verplicht = models.BooleanField(
         'Tweestapsverificatie verplicht', default=False,

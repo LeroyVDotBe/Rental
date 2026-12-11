@@ -9,7 +9,7 @@ from core.mixins import DatumTijdInput, OrgModelForm
 from instellingen.models import Instellingen
 from inventaris.models import Artikel
 from klanten.models import Contactpersoon
-from personeel.models import Medewerker
+from personeel.models import Functie, Medewerker
 
 from .beschikbaarheid import beschikbaar
 from .models import CrewToewijzing, Opdracht, Reservering
@@ -44,6 +44,14 @@ class OpdrachtForm(OrgModelForm):
         beperk_contactpersonen(self, self.organisatie, klant_id)
         self.fields['projectleider'].queryset = Gebruiker.objects.filter(
             lidmaatschappen__organisatie=self.organisatie, lidmaatschappen__actief=True).distinct()
+        if not self.instance.pk:
+            from .models import Sjabloon
+            sjablonen = Sjabloon.objects.filter(organisatie=self.organisatie, actief=True)
+            if sjablonen.exists():
+                self.fields['sjabloon'] = forms.ModelChoiceField(
+                    queryset=sjablonen, required=False, label='Projectsjabloon',
+                    help_text='Zet meteen het materiaal en de open crewposities van dit sjabloon op de opdracht.')
+                self.fields['sjabloon'].widget.attrs['class'] = 'form-select'
 
 
 class ReserveringForm(OrgModelForm):
@@ -152,3 +160,41 @@ class CrewForm(OrgModelForm):
         if m and f and m.functies.exists() and not m.functies.filter(pk=f.pk).exists():
             self.add_error('functie', f'{m} heeft de functie "{f}" niet in zijn profiel.')
         return d
+
+
+class SjabloonForm(OrgModelForm):
+    class Meta:
+        from .models import Sjabloon
+        model = Sjabloon
+        fields = ['naam', 'omschrijving', 'actief']
+
+    def clean_naam(self):
+        from .models import Sjabloon
+        naam = self.cleaned_data['naam'].strip()
+        if Sjabloon.objects.filter(organisatie=self.organisatie, naam__iexact=naam).exclude(
+                pk=self.instance.pk).exists():
+            raise forms.ValidationError('Er bestaat al een sjabloon met deze naam.')
+        return naam
+
+
+class SjabloonMateriaalForm(forms.Form):
+    artikel = forms.ModelChoiceField(queryset=Artikel.objects.none(), label='Artikel')
+    aantal = forms.IntegerField(min_value=1, max_value=9999, initial=1, label='Aantal')
+
+    def __init__(self, *args, organisatie=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['artikel'].queryset = Artikel.objects.filter(organisatie=organisatie, actief=True)
+        artikel_keuzelijst(self.fields['artikel'])
+        self.fields['artikel'].widget.attrs['class'] = 'form-select'
+        self.fields['aantal'].widget.attrs['class'] = 'form-control'
+
+
+class SjabloonCrewForm(forms.Form):
+    functie = forms.ModelChoiceField(queryset=Functie.objects.none(), label='Functie')
+    aantal = forms.IntegerField(min_value=1, max_value=99, initial=1, label='Aantal')
+
+    def __init__(self, *args, organisatie=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['functie'].queryset = Functie.objects.filter(organisatie=organisatie)
+        self.fields['functie'].widget.attrs['class'] = 'form-select'
+        self.fields['aantal'].widget.attrs['class'] = 'form-control'

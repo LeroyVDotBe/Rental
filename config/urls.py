@@ -8,6 +8,7 @@ from accounts.views import admin_login
 from core import views as core_views
 from inventaris import views as inventaris_views
 from offertes import online as offerte_online
+from planning import agenda
 
 admin.site.site_header = 'S&L Rental Manager – beheer'
 admin.site.site_title = 'S&L Rental Manager'
@@ -28,6 +29,7 @@ urlpatterns = [
     path('magazijn/', include('magazijn.urls')),
     path('django-admin/', admin.site.urls),
     path('gezond/', core_views.gezond, name='gezond'),
+    path('agenda/<str:token>.ics', agenda.agenda_feed, name='agenda_feed'),
     path('offerte/<str:token>/', offerte_online.offerte_online, name='offerte_online'),
     path('offerte/<str:token>/pdf/', offerte_online.offerte_online_pdf, name='offerte_online_pdf'),
 ]

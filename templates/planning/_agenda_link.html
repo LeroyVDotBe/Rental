@@ -1,0 +1,18 @@
+<div class="card {{ klasse|default:'mt-3' }}"><div class="card-header"><i class="bi bi-calendar2-week"></i> {{ titel|default:"Agenda-abonnement" }}</div><div class="card-body small">
+  <p class="text-muted mb-2">{{ uitleg }}</p>
+  {% if agenda_url %}
+  <div class="d-flex flex-wrap gap-2 mb-2">
+    <a href="{{ agenda_webcal }}" class="btn btn-sm btn-primary"><i class="bi bi-calendar-plus"></i> Toevoegen aan agenda</a>
+    <button type="button" class="btn btn-sm btn-dark" onclick="navigator.clipboard.writeText('{{ agenda_url }}');this.innerHTML='<i class=&quot;bi bi-check-lg&quot;></i> Gekopieerd'"><i class="bi bi-clipboard"></i> Link kopiëren</button>
+  </div>
+  <input class="form-control form-control-sm font-monospace mb-2" value="{{ agenda_url }}" readonly onclick="this.select()">
+  <div class="text-muted mb-2">iPhone, Mac en Outlook: "Toevoegen aan agenda". Google Agenda: kopieer de link en kies <em>Andere agenda's → Via URL</em>. Agenda-apps verversen zelf, meestal elk uur of enkele uren.</div>
+  {% endif %}
+  <form method="post" action="{% url 'planning:agenda_link' %}" class="d-flex flex-wrap gap-2">{% csrf_token %}
+    <input type="hidden" name="doel" value="{{ doel }}">{% if pk %}<input type="hidden" name="pk" value="{{ pk }}">{% endif %}
+    <input type="hidden" name="volgende" value="{{ request.get_full_path }}">
+    <button class="btn btn-sm btn-dark" name="actie" value="maak" {% if agenda_url %}data-bevestig="Een nieuwe link maken? De huidige link stopt dan met werken."{% endif %}><i class="bi bi-arrow-repeat"></i> {% if agenda_url %}Nieuwe link{% else %}Link maken{% endif %}</button>
+    {% if agenda_url %}<button class="btn btn-sm btn-dark text-danger" name="actie" value="intrekken" data-bevestig="De link intrekken? De agenda wordt dan niet meer bijgewerkt."><i class="bi bi-x-lg"></i> Intrekken</button>{% endif %}
+  </form>
+  <div class="form-text">Wie de link heeft, kan de planning zien. Deel hem dus niet. Vrijgegeven? Maak een nieuwe.</div>
+</div></div>

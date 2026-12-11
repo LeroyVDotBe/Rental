@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block titel %}{{ s }}{% endblock %}
+{% block inhoud %}
+<div class="paginakop">
+  <div><div class="kruimel"><a href="{% url 'planning:sjablonen' %}">Sjablonen</a></div><h1><i class="bi bi-collection"></i> {{ s.naam }}</h1>
+    {% if s.omschrijving %}<div class="small text-muted mt-1">{{ s.omschrijving }}</div>{% endif %}</div>
+  {% if kan_schrijven %}<div class="acties">
+    <a href="{% url 'planning:sjabloon_wijzig' s.pk %}" class="btn btn-dark"><i class="bi bi-pencil"></i> Wijzigen</a>
+    <a href="{% url 'planning:sjabloon_verwijder' s.pk %}" class="btn btn-dark text-danger"><i class="bi bi-trash3"></i></a></div>{% endif %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-7"><div class="card"><div class="card-header"><i class="bi bi-boxes"></i> Materiaal</div>
+    <div class="table-responsive"><table class="table mb-0"><tbody>
+      {% for m in materiaal %}<tr><td><a href="{{ m.artikel.get_absolute_url }}">{{ m.artikel }}</a> <span class="small text-muted">{{ m.artikel.categorie }}</span></td>
+        <td style="width:200px">{% if kan_schrijven %}<form method="post" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="soort" value="materiaal"><input type="number" name="aantal" min="0" value="{{ m.aantal }}" class="form-control form-control-sm" style="max-width:90px"><button name="wijzig" value="{{ m.pk }}" class="btn btn-sm btn-dark"><i class="bi bi-check-lg"></i></button><button name="verwijder" value="{{ m.pk }}" class="btn btn-sm btn-dark" title="Verwijderen"><i class="bi bi-x-lg"></i></button></form>{% else %}{{ m.aantal }}{% endif %}</td></tr>
+      {% empty %}<tr><td class="leeg">Nog geen materiaal.</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if kan_schrijven %}<div class="card-body border-top"><form method="post" class="row g-2 align-items-end">{% csrf_token %}
+      <div class="col-md-8">{{ mform.artikel }}</div><div class="col-6 col-md-2">{{ mform.aantal }}</div>
+      <div class="col-6 col-md-2"><button class="btn btn-primary w-100">Toevoegen</button></div></form></div>{% endif %}
+  </div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header"><i class="bi bi-people"></i> Crew</div>
+    <div class="table-responsive"><table class="table mb-0"><tbody>
+      {% for c in crew %}<tr><td>{{ c.functie }}</td>
+        <td style="width:200px">{% if kan_schrijven %}<form method="post" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="soort" value="crew"><input type="number" name="aantal" min="0" value="{{ c.aantal }}" class="form-control form-control-sm" style="max-width:80px"><button name="wijzig" value="{{ c.pk }}" class="btn btn-sm btn-dark"><i class="bi bi-check-lg"></i></button><button name="verwijder" value="{{ c.pk }}" class="btn btn-sm btn-dark" title="Verwijderen"><i class="bi bi-x-lg"></i></button></form>{% else %}{{ c.aantal }}{% endif %}</td></tr>
+      {% empty %}<tr><td class="leeg">Nog geen crew.</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if kan_schrijven %}<div class="card-body border-top"><form method="post" class="row g-2 align-items-end">{% csrf_token %}
+      <div class="col-7">{{ cform.functie }}</div><div class="col-2 px-0">{{ cform.aantal }}</div>
+      <div class="col-3"><button class="btn btn-primary w-100">+</button></div></form>
+      <div class="form-text">Crew komt als open positie op de opdracht, voor de hele periode. Daarna kies je wie.</div></div>{% endif %}
+  </div></div>
+</div>
+{% endblock %}

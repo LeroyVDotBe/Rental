@@ -47,7 +47,8 @@ window.SLZoek = {
 
   // bevestiging voor gevaarlijke acties
   document.querySelectorAll('[data-bevestig]').forEach(el => {
-    el.addEventListener('submit', e => { if (!confirm(el.dataset.bevestig)) e.preventDefault(); });
+    el.addEventListener(el.tagName === 'FORM' ? 'submit' : 'click',
+      e => { if (!confirm(el.dataset.bevestig)) e.preventDefault(); });
   });
 
   // artikelformulier: velden tonen/verbergen volgens de soort (serie / aantal / verbruik)

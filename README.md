@@ -63,7 +63,7 @@ in de projectmap.
 | `accounts` | Gebruikers, organisaties, rollen per organisatie met instelbare rechten (modules in `accounts/rollen.py`), uitnodigingen, organisatiewissel |
 | `inventaris` | Artikelen (op serienummer, op aantal, verbruiksmateriaal), toestellen, QR-codes & labels, RFID/NFC-tag, locaties, keuringen, kisten/flightcases met hun inhoud in aantallen |
 | `klanten` | Bedrijven/particulieren, contactpersonen, btw-regime, historiek |
-| `planning` | Opdrachten (crew of losse verhuur), kalender dag/week/maand, reserveringen met controle op dubbele boekingen, externe inhuur, crew |
+| `planning` | Opdrachten (crew of losse verhuur), kalender dag/week/maand, reserveringen met controle op dubbele boekingen, externe inhuur, crew, projectsjablonen, agenda-abonnement (iCal) |
 | `offertes` | Offertes met materiaal/verbruik/personeel/transport, kortingen, Belgische btw, PDF, online laten ondertekenen via een link, omzetten naar opdracht |
 | `personeel` | Medewerkers & freelancers, functies & dagprijzen, afwezigheden, beschikbaarheidsraster |
 | `magazijn` | Uitleverbonnen (laden/aanvinken, scannen, handtekening, PDF, gedeeltelijke retour), retour scannen, schade, ontbrekend, onderhoud |
@@ -101,6 +101,26 @@ in de projectmap.
   staat de offerte op *Aanvaard*, wordt de getekende PDF bewaard en kan de offerte niet meer gewijzigd
   worden (dupliceren kan wel). Is de offerte intussen aangepast, dan moet de klant de nieuwe versie
   opnieuw bekijken voor hij kan tekenen. Wie de offerte opmaakte, krijgt een mail (als e-mail ingesteld is).
+
+## Sjablonen, meldingen en agenda
+
+- **Projectsjablonen** (*Planning → Sjablonen*): een vaste set materiaal en crewfuncties, bv. "Klein
+  feest met DJ-set". Kies een sjabloon bij een nieuwe opdracht of pas het toe op een bestaande opdracht:
+  het materiaal wordt gereserveerd (bij bestaande reserveringen opgeteld, met de gewone controle op
+  tekorten) en de crew komt als open posities op de opdracht. Een opdracht bewaren als sjabloon kan
+  via het menu *Status* op de opdracht.
+- **E-mailmeldingen** (*Instellingen → Werking → E-mailmeldingen*, enkel met `EMAIL_HOST`):
+  - crew krijgt een mail bij inplannen, verplaatsen en uitplannen, en als de opdracht bevestigd of
+    geannuleerd wordt; de projectleider krijgt een mail als iemand bevestigt;
+  - de klant krijgt na het online tekenen een kopie van de getekende offerte (PDF);
+  - elke ochtend een dagoverzicht (opdrachten van vandaag en morgen, vervallen keuringen, open
+    crewposities, te laat terug, in te huren, ...) naar de eigenaars en beheerders of naar zelf gekozen
+    adressen. Het wordt verstuurd bij het eerste bezoek na 6 uur; wil je het op een vast uur, zet dan
+    `DJANGO_DAGOVERZICHT_AUTOMATISCH=0` en draai `python manage.py dagoverzicht` via cron.
+- **Agenda-abonnement (iCal)**: in *Mijn planning* maakt elk crewlid een link voor de eigen agenda
+  (iPhone, Outlook, Google Agenda). Op de *Kalender* maakt een planner een link met alle opdrachten.
+  Voor crew zonder account maakt een beheerder de link op de fiche van de medewerker. De link bevat een
+  geheime sleutel: een nieuwe link maken of intrekken maakt de oude ongeldig.
 
 ## Beveiliging
 

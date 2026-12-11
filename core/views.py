@@ -16,61 +16,34 @@ from planning.beschikbaarheid import controleer_opdracht
 from planning.models import CrewToewijzing, Opdracht, Reservering
 
 
-@login_required
-def start(request):
-    if request.organisatie is None:
-        return render(request, 'core/geen_organisatie.html')
-    if alleen_eigen(request.rol):
-        return redirect('planning:mijn')
-    return dashboard(request)
+def _te_laat(org, nu):
+    regels = BonRegel.objects.filter(bon__organisatie=org, bon__status__in=['uitgegeven', 'deels_retour'],
+                                     bon__verwacht_retour__lt=nu).select_related('bon', 'bon__opdracht',
+                                                                                  'bon__opdracht__klant', 'artikel',
+                                                                                  'toestel')
+    return [r for r in regels if r.buiten > 0]
 
 
-@module_vereist('dashboard')
-def dashboard(request):
-    org = request.organisatie
+def _komend(org, nu):
+    return list(Opdracht.objects.filter(organisatie=org, status__in=['optie', 'bevestigd', 'lopend'],
+                                        afbraak_einde__gte=nu, opbouw_start__lte=nu + timedelta(days=21))
+                .select_related('klant').annotate(n_crew=Count('toewijzingen', distinct=True),
+                                                  n_open=Count('toewijzingen', filter=Q(
+                                                      toewijzingen__medewerker__isnull=True), distinct=True))
+                .order_by('opbouw_start')[:12])
+
+
+def waarschuwingen(org, te_laat=None, komend=None):
+    """[(niveau, icoon, tekst, url)]: wat aandacht vraagt. Gebruikt door het dashboard en het dagoverzicht per mail.
+
+    De termijnen zijn instelbaar via Instellingen > Werking.
+    """
     nu = timezone.now()
     vandaag = timezone.localdate()
-
-    # --- materiaaloverzicht per categorie
-    categorieen = []
-    for c in Categorie.objects.filter(organisatie=org):
-        artikelen = list(c.artikelen.filter(actief=True))
-        stuks = sum(int(a.totaal_in_bezit()) for a in artikelen if not a.is_verbruik)
-        categorieen.append({'c': c, 'artikelen': len(artikelen), 'stuks': stuks})
-    toestel_status = dict(Toestel.objects.filter(organisatie=org).values_list('status').annotate(n=Count('id')))
-
-    # --- materiaal buiten
-    open_regels = BonRegel.objects.filter(bon__organisatie=org, bon__status__in=['uitgegeven', 'deels_retour']) \
-        .select_related('bon', 'bon__opdracht', 'bon__opdracht__klant', 'artikel', 'toestel')
-    buiten_per_opdracht = {}
-    te_laat = []
-    for r in open_regels:
-        if r.buiten <= 0:
-            continue
-        g = buiten_per_opdracht.setdefault(r.bon.opdracht_id, {'opdracht': r.bon.opdracht, 'stuks': 0,
-                                                               'retour': r.bon.verwacht_retour})
-        g['stuks'] += r.buiten
-        g['retour'] = min(g['retour'], r.bon.verwacht_retour)
-        if r.bon.verwacht_retour < nu:
-            te_laat.append(r)
-    buiten = sorted(buiten_per_opdracht.values(), key=lambda g: g['retour'])
-    stuks_buiten = sum(g['stuks'] for g in buiten)
-
-    # --- komende opdrachten
-    komend = list(Opdracht.objects.filter(organisatie=org, status__in=['optie', 'bevestigd', 'lopend'],
-                                          afbraak_einde__gte=nu, opbouw_start__lte=nu + timedelta(days=21))
-                  .select_related('klant').annotate(n_crew=Count('toewijzingen', distinct=True),
-                                                    n_open=Count('toewijzingen', filter=Q(
-                                                        toewijzingen__medewerker__isnull=True), distinct=True))
-                  .order_by('opbouw_start')[:12])
-
-    # --- openstaande offertes
-    offertes = list(Offerte.objects.filter(organisatie=org, status__in=['concept', 'verzonden'])
-                    .select_related('klant').prefetch_related('regels').order_by('geldig_tot')[:10])
-    offertes_waarde = sum((o.totaal_excl for o in Offerte.objects.filter(
-        organisatie=org, status__in=['concept', 'verzonden']).prefetch_related('regels')), 0)
-
-    # --- waarschuwingen (termijnen instelbaar via Instellingen > Werking)
+    if te_laat is None:
+        te_laat = _te_laat(org, nu)
+    if komend is None:
+        komend = _komend(org, nu)
     inst = Instellingen.voor(org)
     w = []
     for r in te_laat[:15]:
@@ -132,6 +105,64 @@ def dashboard(request):
     if concepten:
         w.append(('info', 'clipboard', f'{concepten} uitleverbon(nen) klaar te zetten (concept)',
                   '/magazijn/bonnen/?status=concept'))
+    return w
+
+
+@login_required
+def start(request):
+    if request.organisatie is None:
+        return render(request, 'core/geen_organisatie.html')
+    if alleen_eigen(request.rol):
+        return redirect('planning:mijn')
+    return dashboard(request)
+
+
+@module_vereist('dashboard')
+def dashboard(request):
+    org = request.organisatie
+    nu = timezone.now()
+    vandaag = timezone.localdate()
+
+    # --- materiaaloverzicht per categorie
+    categorieen = []
+    for c in Categorie.objects.filter(organisatie=org):
+        artikelen = list(c.artikelen.filter(actief=True))
+        stuks = sum(int(a.totaal_in_bezit()) for a in artikelen if not a.is_verbruik)
+        categorieen.append({'c': c, 'artikelen': len(artikelen), 'stuks': stuks})
+    toestel_status = dict(Toestel.objects.filter(organisatie=org).values_list('status').annotate(n=Count('id')))
+
+    # --- materiaal buiten
+    open_regels = BonRegel.objects.filter(bon__organisatie=org, bon__status__in=['uitgegeven', 'deels_retour']) \
+        .select_related('bon', 'bon__opdracht', 'bon__opdracht__klant', 'artikel', 'toestel')
+    buiten_per_opdracht = {}
+    te_laat = []
+    for r in open_regels:
+        if r.buiten <= 0:
+            continue
+        g = buiten_per_opdracht.setdefault(r.bon.opdracht_id, {'opdracht': r.bon.opdracht, 'stuks': 0,
+                                                               'retour': r.bon.verwacht_retour})
+        g['stuks'] += r.buiten
+        g['retour'] = min(g['retour'], r.bon.verwacht_retour)
+        if r.bon.verwacht_retour < nu:
+            te_laat.append(r)
+    buiten = sorted(buiten_per_opdracht.values(), key=lambda g: g['retour'])
+    stuks_buiten = sum(g['stuks'] for g in buiten)
+
+    # --- komende opdrachten
+    komend = list(Opdracht.objects.filter(organisatie=org, status__in=['optie', 'bevestigd', 'lopend'],
+                                          afbraak_einde__gte=nu, opbouw_start__lte=nu + timedelta(days=21))
+                  .select_related('klant').annotate(n_crew=Count('toewijzingen', distinct=True),
+                                                    n_open=Count('toewijzingen', filter=Q(
+                                                        toewijzingen__medewerker__isnull=True), distinct=True))
+                  .order_by('opbouw_start')[:12])
+
+    # --- openstaande offertes
+    offertes = list(Offerte.objects.filter(organisatie=org, status__in=['concept', 'verzonden'])
+                    .select_related('klant').prefetch_related('regels').order_by('geldig_tot')[:10])
+    offertes_waarde = sum((o.totaal_excl for o in Offerte.objects.filter(
+        organisatie=org, status__in=['concept', 'verzonden']).prefetch_related('regels')), 0)
+
+    w = waarschuwingen(org, te_laat, komend)
 
     toon_waarde = mag(request.rol, 'prijzen')
     waarde = 0

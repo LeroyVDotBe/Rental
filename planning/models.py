@@ -205,3 +205,49 @@ class CrewToewijzing(models.Model):
     def kost(self):
         prijs = self.dagprijs if self.dagprijs is not None else self.standaard_dagprijs
         return prijs * self.dagen
+
+
+class Sjabloon(OrganisatieModel):
+    """Vaste set materiaal en crew (bv. "Klein feest met DJ-set") om in één klik op een opdracht te zetten."""
+
+    naam = models.CharField(max_length=100)
+    omschrijving = models.CharField(max_length=250, blank=True)
+    actief = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['naam']
+        verbose_name = 'projectsjabloon'
+        verbose_name_plural = 'projectsjablonen'
+        unique_together = ('organisatie', 'naam')
+
+    def __str__(self):
+        return self.naam
+
+    def get_absolute_url(self):
+        return reverse('planning:sjabloon_detail', args=[self.pk])
+
+    @property
+    def samenvatting(self):
+        delen = [f'{m.aantal} × {m.artikel}' for m in self.materiaal.all()]
+        delen += [f'{c.aantal} × {c.functie}' for c in self.crew.all()]
+        return ', '.join(delen) or 'leeg'
+
+
+class SjabloonMateriaal(models.Model):
+    sjabloon = models.ForeignKey(Sjabloon, on_delete=models.CASCADE, related_name='materiaal')
+    artikel = models.ForeignKey('inventaris.Artikel', on_delete=models.CASCADE, related_name='+')
+    aantal = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ['artikel__categorie__volgorde', 'artikel__naam']
+        constraints = [models.UniqueConstraint(fields=['sjabloon', 'artikel'], name='sjabloon_artikel_eenmaal')]
+
+
+class SjabloonCrew(models.Model):
+    sjabloon = models.ForeignKey(Sjabloon, on_delete=models.CASCADE, related_name='crew')
+    functie = models.ForeignKey('personeel.Functie', on_delete=models.CASCADE, related_name='+')
+    aantal = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ['functie__naam']
+        constraints = [models.UniqueConstraint(fields=['sjabloon', 'functie'], name='sjabloon_functie_eenmaal')]

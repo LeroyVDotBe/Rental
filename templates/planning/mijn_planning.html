@@ -22,5 +22,6 @@
   </div></div></div>
 {% empty %}<div class="col-12"><div class="leeg"><i class="bi bi-calendar-check"></i>Je bent nergens ingepland.</div></div>{% endfor %}
 </div>
+<div style="max-width:640px">{% include 'planning/_agenda_link.html' with doel='mijn' titel='Mijn planning in je agenda' uitleg='Zet je inplanningen automatisch in de agenda op je gsm of computer. Wijzigingen komen er vanzelf in.' %}</div>
 {% endif %}
 {% endblock %}

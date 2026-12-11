@@ -14,6 +14,7 @@
       {% with veld=form.locatie_adres %}{% include 'core/_veld.html' %}{% endwith %}
       {% with veld=form.status %}{% include 'core/_veld.html' %}{% endwith %}
       {% with veld=form.projectleider %}{% include 'core/_veld.html' %}{% endwith %}
+      {% if form.sjabloon %}{% with veld=form.sjabloon %}{% include 'core/_veld.html' %}{% endwith %}{% endif %}
       {% with veld=form.opmerkingen %}{% include 'core/_veld.html' %}{% endwith %}
       {% with veld=form.interne_notities %}{% include 'core/_veld.html' %}{% endwith %}
     </div></div></div></div>

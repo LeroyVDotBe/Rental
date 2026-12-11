@@ -82,6 +82,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounts.middleware.OrganisatieMiddleware',
     'accounts.middleware.BeveiligingMiddleware',
+    'core.middleware.DagoverzichtMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -169,6 +170,10 @@ EMAIL_USE_TLS = _env_bool('EMAIL_USE_TLS', '1')
 EMAIL_USE_SSL = _env_bool('EMAIL_USE_SSL', '0')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or EMAIL_HOST_USER or 'webmaster@localhost'
 EMAIL_TIMEOUT = 15
+# Adres van de app voor links in mails die niet vanuit een verzoek vertrekken (bv. het commando dagoverzicht).
+# Dagoverzicht automatisch versturen bij het eerste bezoek van de dag (anders: commando 'dagoverzicht' via cron).
+DAGOVERZICHT_AUTOMATISCH = _env_bool('DJANGO_DAGOVERZICHT_AUTOMATISCH', '1')
+BASIS_URL = os.environ.get('DJANGO_BASIS_URL') or (CSRF_TRUSTED_ORIGINS[0] if CSRF_TRUSTED_ORIGINS else '')
 
 # Beveiliging
 # Header met het echte IP-adres van de bezoeker achter een proxy, bv. HTTP_CF_CONNECTING_IP (Cloudflare) of

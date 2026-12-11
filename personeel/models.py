@@ -43,6 +43,7 @@ class Medewerker(OrganisatieModel):
     )
     notities = models.TextField(blank=True)
     actief = models.BooleanField(default=True)
+    agenda_token = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ['voornaam', 'achternaam']
